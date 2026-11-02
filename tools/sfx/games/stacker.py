@@ -1,5 +1,5 @@
 """Stacker: drop a sliding row onto the tower. Each drop is a plucked note
-one step higher up a pentatonic scale as the tower nears the top."""
+one step higher up the C major scale than the row below."""
 
 from synth import *
 
@@ -7,7 +7,10 @@ from synth import *
 # the run down and the held D (23 beats).
 TOCCATA = [("A5", 1), ("G5", 1), ("A5", 6), ("-", 2), ("G5", 1), ("F5", 1), ("E5", 1), ("D5", 1), ("C#5", 3), ("D5", 6)]
 
-# Two octaves and a bit of C major pentatonic, for Drop1..Drop16.
+# Four octaves of C major, for Drop1..Drop29: a tower starts at C4 (Drop8), or
+# lower down if it's too tall to reach the top C from there.
+DROPS = [n + str(o) for o in range(3, 7) for n in "CDEFGAB"] + ["C7"]
+# The end shows' run up: two octaves and a bit of C major pentatonic.
 SCALE = ["C4", "D4", "E4", "G4", "A4", "C5", "D5", "E5", "G5", "A5", "C6", "D6", "E6", "G6", "A6", "C7"]
 
 
@@ -67,4 +70,4 @@ SOUNDS = {
             melody([("C3", 2), ("G3", 2), ("C3", 2), ("E3", 2), ("F3", 2), ("G3", 2), ("C3", 4)], 0.17,
                    wave="triangle", vol=0.4, legato=0.7))),
 }
-SOUNDS.update({f"Drop{i + 1}": (lambda n=n: drop(n)) for i, n in enumerate(SCALE)})
+SOUNDS.update({f"Drop{i + 1}": (lambda n=n: drop(n)) for i, n in enumerate(DROPS)})

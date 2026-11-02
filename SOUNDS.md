@@ -133,7 +133,7 @@ See the table under Sound in [README.md](README.md).
 | Sound | When |
 |---|---|
 | LevelStart | Each tower's intro |
-| Drop1-Drop16 | Each drop, higher up a pentatonic scale as the tower nears its goal |
+| Drop1-Drop29 | Each drop, a step up the C major scale from the row below: from C4 (Drop8), or lower so a tall tower ends on C7 |
 | Perfect, Chop, Miss | An exact drop; an overhang falls off; a row misses |
 | LevelClear, GameOver | The tower complete; GAME OVER |
 | EndShow | The end show after a good game |

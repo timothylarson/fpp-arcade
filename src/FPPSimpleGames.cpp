@@ -429,8 +429,14 @@ private:
         if (x0 < lo) t.chunks.push_back({(float)x0, (float)lo - 1, (float)rowY(layer), 0, col});
         if (x1 > hi) t.chunks.push_back({(float)hi + 1, (float)x1, (float)rowY(layer), 0, col});
         t.score += 10 * level;
-        // The drop climbs a scale as the tower nears the top.
-        const int note = std::min(15, layer * 16 / std::max(1, goal));
+        // Each row is the next note up the C major scale: from C4 for a tower
+        // that fits, or from lower down so a taller one still ends on the top
+        // C, its first rows going round the bottom octave if it's taller still.
+        int note = std::min(DROP_FROM, DROP_NOTES - goal) + layer;
+        while (note < 0) {
+            note += 7;
+        }
+        note = std::min(note, DROP_NOTES - 1);
         sound(("Drop" + std::to_string(note + 1)).c_str());
         if (!t.stack.empty() && lo == x0 && hi == x1) {
             t.score += 10 * level;
@@ -654,6 +660,7 @@ private:
     }
 
     Phase phase = Phase::Intro;
+    static constexpr int DROP_NOTES = 29, DROP_FROM = 7;   // Drop1..Drop29, C3 to C7; Drop8 is C4
     int layerH = 2, goal = 11, level = 1;
     float phaseT = 0;
     bool race = false;

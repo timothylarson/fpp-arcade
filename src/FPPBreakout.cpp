@@ -79,17 +79,7 @@ static const std::vector<LevelDefinition> LEVEL_LAYOUTS = {
             "...PP.....PP..."
         }
     },
-    {   // Level 4: maze with indestructible walls
-        {
-            "IPIIIIRRIIIIIPI",
-            "I.............I",
-            "I.RRGGPPCCYYO.I",
-            "I.RRGGPPCCYYO.I",
-            "I.............I",
-            "IPIIIIRRIIIIIPI"
-        }
-    },
-    {   // Level 5: diagonal dashes (good carom angles)
+    {   // Level 4: diagonal dashes (good carom angles)
         {
             ".R..R..R..R..R.",
             "Y..Y..Y..Y..Y..",
@@ -98,7 +88,7 @@ static const std::vector<LevelDefinition> LEVEL_LAYOUTS = {
             "P..P..P..P..P.."
         }
     },
-    {   // Level 6: checker with edge pillars + tougher core
+    {   // Level 5: checker with edge pillars + tougher core
         {
             "I.W2W2W2W2W2W.I",
             "W.W.W.W.W.W.W.W",
@@ -107,7 +97,7 @@ static const std::vector<LevelDefinition> LEVEL_LAYOUTS = {
             "I.W2W2W2W2W2W.I"
         }
     },
-    {   // Level 7: rainbow lanes with 2-hit guards
+    {   // Level 6: rainbow lanes with 2-hit guards
         {
             "..RRRRR2RRRRR..",
             "..YYYYY2YYYYY..",
@@ -116,7 +106,7 @@ static const std::vector<LevelDefinition> LEVEL_LAYOUTS = {
             "..PPPPP2PPPPP.."
         }
     },
-    {   // Level 8: tunnel (indestructible walls, 2-hit doors)
+    {   // Level 7: tunnel (indestructible walls, 2-hit doors)
         {
             "...222...222...",
             "...222...222...",
@@ -124,7 +114,7 @@ static const std::vector<LevelDefinition> LEVEL_LAYOUTS = {
             "...222...222..."
         }
     },
-    {   // Level 9: staggered columns (mix of 1/2/3-hit)
+    {   // Level 8: staggered columns (mix of 1/2/3-hit)
         {
             "R..2..H..2..R..",
             ".R..2..H..2..R.",
@@ -134,7 +124,7 @@ static const std::vector<LevelDefinition> LEVEL_LAYOUTS = {
             "..P..H..2..H..P"
         }
     },
-    {   // Level 10: zipper (fast side play)
+    {   // Level 9: zipper (fast side play)
         {
             "RR..RR..RR..RR.",
             ".YY..YY..YY..YY",
@@ -143,7 +133,7 @@ static const std::vector<LevelDefinition> LEVEL_LAYOUTS = {
             "PP..PP..PP..PP."
         }
     },
-    {   // Level 11: center shield (break the core)
+    {   // Level 10: center shield (break the core)
         {
             "......HHH......",
             ".....H222H.....",
@@ -152,13 +142,24 @@ static const std::vector<LevelDefinition> LEVEL_LAYOUTS = {
             "......HHH......"
         }
     },
-    {   // Level 12: canyon (safe gutters, tough ridge)
+    {   // Level 11: canyon (safe gutters, tough ridge)
         {
             "....CCCCCCC....",
             "...C2222222C...",
             "..C222HHH222C..",
             ".C222HHHHH222C.",
             "C.............C"
+        }
+    },
+    {   // Level 12: maze with indestructible walls (the gold box comes late:
+        // its bottom wall is the way in, with a five-brick door in the middle)
+        {
+            "IPIIIIRRIIIIIPI",
+            "I.............I",
+            "I.RRGGPPCCYYO.I",
+            "I.RRGGPPCCYYO.I",
+            "I.............I",
+            "IPIIIRRRRRIIIPI"
         }
     },
     {   // Level 13: rainbow chevrons (five rows, so the bricks stay two tall)

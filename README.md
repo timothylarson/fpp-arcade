@@ -293,8 +293,12 @@ and the same overlay model, and reads who is standing where from it every frame.
 - **Attract mode:** the matrix becomes a field of dim, flickering lights with two slow shaded
   orbs drifting through it, after the animated background in the Claude app. People show up as
   brighter, rounded figures, nearer is brighter, and anything that moves leaves a short glow.
-- **A round:** someone standing in view for *Start After* seconds (or the A button) starts a
-  3-2-1 countdown. Glowing orbs drift across the wall and burst into sparks when anyone touches
+- **Bubbles to pop:** someone standing in view for *Start After* seconds gets glowing orbs
+  drifting in to pop, with no countdown, timer or score, for as long as anyone's there; 4
+  seconds after the last person leaves they fade and it's back to attract mode. *When someone
+  steps up* set to *A timed round* starts a round instead, as it used to.
+- **A round:** the A (or B) button - or someone stepping up, with *When someone steps up* set to
+  *A timed round* - starts a 3-2-1 countdown. Glowing orbs drift across the wall and burst into sparks when anyone touches
   one. Gold orbs are smaller and quicker and score 5. A bar along the top shows the time left
   and the score is in the corner. The round ends when time is up, or 15 seconds after the Kinect
   sees no one at all, and shows the score before going back to attract mode.
@@ -304,7 +308,8 @@ and the same overlay model, and reads who is standing where from it every frame.
   model; after any other game the plain Kinect picture stays. Either way another game selected and
   started on the model takes over as usual, and Orb Pop comes back about a second after it ends.
   If the Kinect stops sending frames for 10 seconds, Orb Pop hands the model back.
-- Options: *Brightness*, *Palette* (Frost, or Christmas), *Round Length*, *Start After*,
+- Options: *Brightness*, *Palette* (Frost, or Christmas), *Round Length*, *When someone steps
+  up*, *Start After*,
   *Sensitivity* (the share of the LEDs a person must cover to count as someone in view),
   *Start Automatically*, *Dim Sequence* and *Stay Dimmed* (below).
 - **Overlay Transparent** (the default for Orb Pop) plays it over the running sequence: the dim

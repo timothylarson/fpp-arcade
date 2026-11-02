@@ -85,6 +85,9 @@ struct OrbPopSettings {
     // is in view or a round is on, and for dimHoldMs after they leave.
     bool dimWithPeople = true;
     double dimHoldMs = 10000;
+    // Step Up: someone stepping up gets bubbles to pop with no timer (true),
+    // or a timed round. A or B starts a timed round either way.
+    bool freePlay = true;
 };
 
 double steadyMs() {
@@ -138,7 +141,10 @@ public:
         if (wasPaused || paused) {
             return;
         }
-        if ((b == "A Button - Pressed" || b == "B Button - Pressed") && mode == Mode::Mirror) {
+        if ((b == "A Button - Pressed" || b == "B Button - Pressed") && (mode == Mode::Mirror || mode == Mode::Free)) {
+            for (auto &o : orbs) {
+                o.dying = true;   // the free bubbles make way for the round's
+            }
             startCountdown();
         }
     }
@@ -232,7 +238,10 @@ public:
 
 private:
     static constexpr int FRAME_MS = 33;   // 30 fps, the Kinect's own rate
-    enum class Mode { Mirror, Countdown, Round, Score, Show };
+    // Free: bubbles to pop for whoever steps up, with no countdown, timer or
+    // score, until nobody's been in view for FREE_AWAY_MS.
+    enum class Mode { Mirror, Countdown, Round, Score, Show, Free };
+    static constexpr double FREE_AWAY_MS = 4000;
 
     struct Orb {
         float x, y, vx, vy, rad;
@@ -377,7 +386,24 @@ private:
             heldMs = (someone && cooldownMs <= 0) ? heldMs + dt : std::max(0.0, heldMs - dt * 2);
             if (heldMs >= set.startHoldMs) {
                 heldMs = 0;
-                startCountdown();
+                if (set.freePlay) {
+                    mode = Mode::Free;
+                    modeMs = 0;
+                    spawnInMs = 300;
+                    awayMs = 0;
+                    sound("Count", 0.6f);   // a chime: someone was seen
+                } else {
+                    startCountdown();
+                }
+            }
+            break;
+        case Mode::Free:
+            awayMs = stillHere ? 0 : awayMs + dt;
+            if (awayMs >= FREE_AWAY_MS) {
+                for (auto &o : orbs) {
+                    o.dying = true;   // they fade out back in attract mode
+                }
+                toMirror();
             }
             break;
         case Mode::Countdown: {
@@ -478,7 +504,7 @@ private:
         // 3. People: brighter characters, rounded off toward their edges, and
         // brighter the nearer they are. Dimmer during a round so the orbs stand out.
         distanceToEdge();
-        const float peopleK = mode == Mode::Round ? 0.35f : 0.8f;
+        const float peopleK = mode == Mode::Round || mode == Mode::Free ? 0.35f : 0.8f;
         for (int i = 0; i < N; ++i) {
             if (!depth[i]) {
                 continue;
@@ -524,7 +550,7 @@ private:
         }
 
         // 5. The round: orbs to pop, and the sparks they burst into.
-        if (mode == Mode::Round || mode == Mode::Score) {
+        if (mode == Mode::Round || mode == Mode::Score || mode == Mode::Free || !orbs.empty()) {
             stepOrbs(dt, now, pal);
         }
         stepSparks(dt);
@@ -560,9 +586,12 @@ private:
     }
 
     void stepOrbs(double dt, double now, const Palette &pal) {
-        const float t = (float)(modeMs / set.roundMs);
+        // How far into the round: more orbs and quicker as it goes on. Free
+        // play stays at an easy middle pace.
+        const float t = mode == Mode::Free ? 0.4f : (float)(modeMs / set.roundMs);
         const float unit = std::min((float)W, H * 2.4f) / 60.0f;   // sizes are tuned on a 60x25 wall
-        if (mode == Mode::Round) {
+        const bool playing = mode == Mode::Round || mode == Mode::Free;
+        if (playing) {
             spawnInMs -= dt;
             const int maxOrbs = (int)std::lround(3 + 3 * t);
             int alive = 0;
@@ -624,7 +653,7 @@ private:
             // Touched? Count the person's LEDs inside it.
             int hit = 0, area = 0;
             sphere(o.x, o.y, o.rad, flat, [&](float, int i) { ++area; hit += person[i]; });
-            if (mode == Mode::Round && !o.dying && o.alpha > 0.5f && hit >= std::max(1.0f, area * 0.12f)) {
+            if (playing && !o.dying && o.alpha > 0.5f && hit >= std::max(1.0f, area * 0.12f)) {
                 pop(o);
                 continue;
             }
@@ -908,6 +937,7 @@ void FPPOrbPop::startEffect() {
     s.presencePct = (float)std::clamp(findIntOption("Sensitivity", 3), 1, 100);
     s.endShow = endShowOption();
     s.goodGame = goodGameOption(50);
+    s.freePlay = findIntOption("Step Up", 0) == 0;
     s.seeThrough = findOption("overlay", "Overwrite") == "Transparent";
     s.dimWithPeople = findIntOption("Dim Sequence", 1) != 0;
     s.dimHoldMs = std::clamp(findIntOption("Stay Dimmed", 10), 0, 600) * 1000.0;

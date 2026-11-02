@@ -140,10 +140,10 @@ public:
             if (f >= 1.0f && !starDown) {
                 starDown = true;
                 if (theme == ShowTheme::Halloween) {
-                    s.burst(W / 2.0f + tipShift(), starH / 2.0f, ShowArt::ORANGE, 20, false);
-                    s.burst(W / 2.0f + tipShift(), starH / 2.0f, {0.65f, 0.2f, 1.0f}, 16, false);
+                    s.burst(tipX(W) + 0.5f, starH / 2.0f, ShowArt::ORANGE, 20, false);
+                    s.burst(tipX(W) + 0.5f, starH / 2.0f, {0.65f, 0.2f, 1.0f}, 16, false);
                 } else {
-                    s.burst(W / 2.0f, starH / 2.0f, {1, 0.85f, 0.3f}, 36, true);
+                    s.burst(tipX(W) + 0.5f, starH / 2.0f, {1, 0.85f, 0.3f}, 36, true);
                 }
                 nextBurst = ms + 1400.0;
             }
@@ -176,6 +176,9 @@ private:
     RGB rowColour(int j) const { return ArcadeShow::hue(j / (float)(rows.size() + 1) * 0.85f); }
     // The witch's hat leans: its top rows shift over, one LED, then two.
     int tipShift() const { return theme == ShowTheme::Halloween ? 2 : 0; }
+    // The middle LED of the top row, where the star (or the bat) sits: the
+    // rows are odd widths, so on an even panel it's left of W / 2.
+    int tipX(int W) const { return (W - 1) / 2 + tipShift(); }
     int rowShift(int j) const {
         if (theme != ShowTheme::Halloween) {
             return 0;
@@ -240,14 +243,14 @@ private:
     void drawStar(ArcadeShow &s, ArcadeCanvas::Canvas &c, int up, double ms, float k) {
         if (theme == ShowTheme::Halloween) {
             // A bat flutters down onto the tip, then sits flapping now and then.
-            const int x = s.W / 2 - 2 + tipShift(), y = up + starH - 3;
+            const int x = tipX(s.W) - 2, y = up + starH - 3;
             const bool flap = up != 0 || std::fmod(ms, 1800.0) < 400.0;
             ShowArt::bat(c, x, y, flap ? (int)(ms / 110.0) % 2 : 1, false, k);
             return;
         }
         static const char *BIG[5] = {"..#..", "..#..", "#####", ".###.", ".#.#."};
         static const char *SMALL[3] = {".#.", "###", ".#."};
-        const int sz = starH, cx = s.W / 2, x0 = cx - sz / 2, y0 = up;
+        const int sz = starH, cx = tipX(s.W), x0 = cx - sz / 2, y0 = up;
         const float tw = 0.8f + 0.2f * std::sin((float)(ms / 150.0));
         for (int y = -2; y < sz + 2; ++y) {
             for (int x = -2; x < sz + 2; ++x) {

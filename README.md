@@ -474,8 +474,9 @@ A thruster ship in a field of asteroids that each pull on it, after the Asteroid
   the magenta dots in the middle of the top row, next to the white dots for lives.
 - **Start** pauses, as in the other games.
 - Every asteroid pulls on the ship, so you can swing around them. Touch one slowly and you
-  land on it and ride along: that reloads ammo and refuels. Hit one fast and you crash. To
-  take off, push any direction except into the rock.
+  land on it and ride along: that reloads ammo and refuels. Hit one fast and you crash; the
+  next ship comes with a full tank and full ammo. To take off, push any direction except into
+  the rock.
 - Shot asteroids split into smaller ones and sometimes leave a crystal: blue refuels, yellow
   adds ammo, magenta adds a shockwave.
 - Clear the sector and a black hole opens and starts pulling you in, harder every second;

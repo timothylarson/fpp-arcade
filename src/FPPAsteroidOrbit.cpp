@@ -329,8 +329,10 @@ private:
         safeT = 2.5f;
     }
 
-    // The open spot furthest from every rock.
+    // The open spot furthest from every rock, with a full tank and full ammo.
     void respawn() {
+        ammo = MAX_AMMO;
+        fuel = 1.0f;
         float bestX = W / 2.0f, bestY = top + PH / 2.0f, best = -1;
         for (int k = 0; k < 24; ++k) {
             const float x = rnd() * W, y = top + rnd() * PH;

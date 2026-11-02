@@ -840,8 +840,9 @@ private:
         }
     }
 
-    // Lines of small letters, centred; a line too wide for the model goes a
-    // word a line. False, drawing nothing, if it all won't fit.
+    // Lines of small letters, centred; a line too wide for the model wraps,
+    // as many words a line as fit ("A OR B:" / "LAUNCH" on a 30-wide half).
+    // False, drawing nothing, if it all won't fit.
     bool drawPage(const std::vector<std::string> &page, int r, int g, int b) {
         const int W = model->getWidth(), H = model->getHeight();
         std::vector<std::string> lines;
@@ -850,16 +851,23 @@ private:
                 lines.push_back(p);
                 continue;
             }
-            std::string word;
+            std::string line, word;
             for (size_t k = 0; k <= p.size(); ++k) {
                 if (k == p.size() || p[k] == ' ') {
                     if (!word.empty()) {
-                        lines.push_back(word);
+                        if (!line.empty() && (int)(line.size() + 1 + word.size()) * 4 - 1 > W) {
+                            lines.push_back(line);
+                            line.clear();
+                        }
+                        line += (line.empty() ? "" : " ") + word;
                     }
                     word.clear();
                 } else {
                     word += p[k];
                 }
+            }
+            if (!line.empty()) {
+                lines.push_back(line);
             }
         }
         const int blockH = (int)lines.size() * 6 - 1;

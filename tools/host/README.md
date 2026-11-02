@@ -78,7 +78,9 @@ best scores (`best.json`) and sounds of your own (`sounds/<game>/`, as in
 
 `--headless` runs without a window: `--run-ms N` runs that long, `--press
 MS:BUTTON` presses a button at a time (`--press "500:Start - Pressed"`), and
-the last frame is printed as text. With the `SANITIZE=1` build that puts a
+the last frame is printed as text (`--ppm FILE` also saves it as a picture, an LED a pixel, in
+its true colours: `sips -s format png -z 250 600 FILE --out frame.png` makes it big enough to
+see). With the `SANITIZE=1` build that puts a
 game through its paces looking for crashes:
 
 ```bash

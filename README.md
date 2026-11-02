@@ -29,7 +29,7 @@ the games.
 | **Sky Jump** | Left/Right held and released (steer), Up (launch); or B and A held (steer left/right), either launches. The other control before launch starts a race. |
 | **Reindeer Run** | Up jumps (hold for higher), Down ducks; A and B do the same for a second reindeer in its own lane. |
 | **Road Race** | Up/Down change lane (alone, Right faster and Left brake); B/A (up/down) drive a second car on its own road. |
-| **Snowball Fight** | Left/Right aim and Up (held, then released) throws for the red elf; B swings the aim and A throws for the green one. Alone, the computer plays green. |
+| **Snowball Fight** | Turn by turn, the team whose turn it is has the whole controller: Left/Right walk, Up/Down aim, A (held, then released) throws, B hops. Alone, the computer plays green; A at the start of its turn takes the team over. |
 | **Asteroid Orbit** | All eight directions held and released (thrust), A (fire, hold to keep firing), B (shockwave). |
 
 **Start pauses any game**, with a menu of RESUME, RESTART and EXIT: Up/Down (or Left/Right)
@@ -66,14 +66,22 @@ choose, and Start, A or B picks. EXIT ends the game as GAME OVER would, without 
   D-pad, Right goes faster and Left brakes. A second player joins at any time with the other
   control (B up, A down) and the wall splits into two roads with the same traffic. End show
   (2000 m): a drive home through a snowy town, dropping presents on the doorsteps.
-- **Snowball Fight:** two elves on snowy hills take turns throwing snowballs. The red elf uses the
-  D-pad (Left/Right aim, hold Up to charge, let go to throw); the green elf A and B (hold B to swing
-  the aim, each press the other way; hold A to charge, let go). The wind arrow at the top (and the
-  snow) changes every turn; every snowball blows a crater out of the hill, and an elf whose snow is
-  blown away drops into the hole. First to knock the other out (*Hits*, 3) wins; a *Turn time*
-  (15 s) keeps it moving. Alone, the computer throws for green (*Computer skill*) and gets better
-  as the fight goes on; pressing A or B takes over. End show: the winner builds a giant snowman
-  (after beating the computer, or a two-player win with *Good game* health left).
+- **Snowball Fight:** two teams of elves - three a side (*Elves*; two on a wall under 40 wide) -
+  on snowy hills over icy water, taking turns like the artillery games with worms. On a team's
+  turn its next elf has the whole controller: Left/Right walk (the first press the other way turns
+  it round; it can step up one LED, higher needs a hop), B hops forward about three LEDs, Up/Down
+  aim, and holding A charges a throw, let go to throw - either way, even back over its shoulder.
+  The wind arrow at the top (and the snow) changes every turn; every snowball blows a crater out of
+  the hill. Each elf has *Health* (4) shown over its head: a direct hit costs 2, a near miss 1, and
+  either knocks it away from the blast - off a ledge it can land hard (1 more) or in the water,
+  which is the end of it. Some fields have a gap down to the water in the middle, some a ledge,
+  and craters dug deep enough fill with water. The last team with an elf standing wins; a *Turn
+  time* (20 s) keeps it moving. Alone, the computer plays green (*Computer skill*), aiming for the
+  most harm - a weak elf, one by the water - and never its own, and gets better as the fight goes
+  on; A while it shows A: PLAY, at the start of its turn, gives the team to a second player, and a
+  person who stops playing for a turn hands their team to the computer. End show: the winners
+  build a giant snowman (after beating the computer, or a two-player win with *Good game* elves
+  still standing).
 
 ### Two players
 

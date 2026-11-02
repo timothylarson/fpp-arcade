@@ -389,22 +389,22 @@ private:
     ShowTheme theme = ShowTheme::Christmas;
 };
 
-// winner 0 red, 1 green; throws: the winner's throws; health: what it had
-// left; computerSide: the elf the computer played (-1 for none), named in the
-// credits.
-inline ShowConfig config(int winner, int throws, int health, int computerSide) {
+// winner 0 red, 1 green; throws: the winning team's throws; standing: its
+// elves still standing; computerSide: the team the computer played (-1 for
+// none), named in the credits.
+inline ShowConfig config(int winner, int throws, int standing, int computerSide) {
     using namespace ShowColours;
     const RGB REDC = {1.0f, 0.3f, 0.25f}, GREENC = {0.35f, 1.0f, 0.45f};
     const RGB &mine = winner == 0 ? REDC : GREENC;
     ShowConfig cfg;
     cfg.headline = {NAME[winner == 1 ? 1 : 0], "WINS!"};
     cfg.stats.push_back({"THROWS", throws, false, mine});
-    cfg.stats.push_back({"HEALTH", health, false, GOLD});
-    cfg.roll = {{"SNOWBALL FIGHT", HEAD}, {"", WHITE}, {"CAST", HEAD}, {"THE RED ELF", REDC}};
+    cfg.stats.push_back({"ELVES", standing, false, GOLD});
+    cfg.roll = {{"SNOWBALL FIGHT", HEAD}, {"", WHITE}, {"CAST", HEAD}, {"THE RED ELVES", REDC}};
     if (computerSide == 0) {
         cfg.roll.push_back({"PLAYED BY THE COMPUTER", LABEL});
     }
-    cfg.roll.push_back({"THE GREEN ELF", GREENC});
+    cfg.roll.push_back({"THE GREEN ELVES", GREENC});
     if (computerSide == 1) {
         cfg.roll.push_back({"PLAYED BY THE COMPUTER", LABEL});
     }

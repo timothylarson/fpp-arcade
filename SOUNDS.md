@@ -205,9 +205,11 @@ See the table under Sound in [README.md](README.md).
 ## Snowball Fight
 | Sound | When |
 |---|---|
-| Start, Turn, Join | A game starts; each turn; a second player takes over green |
+| Start, Turn, Join | A game starts; each turn; a player takes over a team from the computer |
+| Step *(quiet)*, Jump | Walking (every other LED); a hop |
 | Aim *(quiet)*, Charge | Turning the aim; charging a throw |
 | Throw, Splat, Hit, Miss | The throw; it blows a crater; it hits an elf; it flies off the side |
 | Wind, Tick, TimeUp | A strong wind this turn; the last five seconds; time up |
-| Land, KO, Giant | An elf dropping into a crater; knocked out; the giant-snowball cheat |
+| Land, Ouch, Splash | An elf landing (or dropping into a crater); landing hard enough to hurt; into the water (an elf, or a snowball) |
+| KO, Giant | Knocked out; the giant-snowball cheat |
 | Win, GameOver, EndShow | A person wins; the computer wins (or the game is abandoned); the end show |

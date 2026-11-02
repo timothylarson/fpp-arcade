@@ -67,6 +67,18 @@ SOUNDS = {
                           tone("C4", 0.25, wave="square", duty=0.25, vol=0.4, release=0.08)),
     # A second player takes the green elf.
     "Join": lambda: seq(bell("C6", 0.1), bell("E6", 0.1), bell("G6", 0.1), bell("C7", 0.25)),
+    # A footstep in the snow; very short and quiet, played a lot.
+    "Step": lambda: noise(0.05, vol=0.35, smooth=0.9, decay=0.02, seed=71),
+    # A hop: a springy rise.
+    "Jump": lambda: tone("C5", 0.16, wave="square", duty=0.25, freq_end="C6", curve=0.6, vol=0.35, decay=0.1),
+    # Into the icy water: a plunge and a glug.
+    "Splash": lambda: mix(noise(0.5, vol=0.6, smooth=0.75, attack=0.01, decay=0.18, seed=81),
+                          seq(silence(0.12), tone("G3", 0.25, wave="sine", freq_end="C3", vol=0.4, decay=0.1),
+                              tone("E3", 0.2, wave="sine", freq_end="A2", vol=0.3, decay=0.08))),
+    # A fall long enough to hurt: a thump and a little "oof".
+    "Ouch": lambda: mix(thud(0.6, "C3"),
+                        seq(silence(0.06), tone("A4", 0.14, wave="square", duty=0.25, freq_end="E4", vol=0.3,
+                                                decay=0.06))),
     # An elf drops into a crater (or lands at the start).
     "Land": lambda: mix(noise(0.08, vol=0.5, smooth=0.9, decay=0.03, seed=61),
                         tone("G2", 0.08, wave="triangle", vol=0.5, decay=0.03)),

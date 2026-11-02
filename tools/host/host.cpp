@@ -95,6 +95,7 @@ struct Options {
     // frame printed as text.
     bool headless = false;
     int runMs = 0;
+    std::string ppm;   // the last frame as a picture, for a headless run
     std::vector<std::pair<int, std::string>> presses;   // ms, button
 };
 
@@ -114,7 +115,8 @@ void usage() {
                  "  --sound-port N       (default 5570, the Matrix Viewer's)\n"
                  "  --cell N             LED size in the window, in points (default 16)\n"
                  "  --demos IDLE[,GAP]   play saved demos after IDLE minutes idle, GAP minutes apart; D saves the last run\n"
-                 "  --headless --run-ms N --press MS:BUTTON ...   run without a window and print the last frame\n");
+                 "  --headless --run-ms N --press MS:BUTTON ...   run without a window and print the last frame\n"
+                 "  --ppm FILE           with --headless, also save the last frame as a picture (PPM, one pixel an LED)\n");
 }
 
 bool parseArgs(int argc, char **argv, Options &o) {
@@ -171,6 +173,8 @@ bool parseArgs(int argc, char **argv, Options &o) {
             o.demoBetween = c == std::string::npos ? 0 : std::max(0, std::atoi(v.c_str() + c + 1));
         } else if (a == "--headless") {
             o.headless = true;
+        } else if (a == "--ppm") {
+            o.ppm = next();
         } else if (a == "--run-ms") {
             o.runMs = std::atoi(next().c_str());
         } else if (a == "--press") {
@@ -374,6 +378,22 @@ void printFrame(const std::vector<uint8_t> &px, int W, int H) {
     }
 }
 
+// The last frame as a binary PPM, its true colours, one pixel an LED.
+void saveFrame(const std::vector<uint8_t> &px, int W, int H, const std::string &path) {
+    FILE *f = std::fopen(path.c_str(), "wb");
+    if (!f) {
+        std::fprintf(stderr, "can't write %s\n", path.c_str());
+        return;
+    }
+    std::fprintf(f, "P6\n%d %d\n255\n", W, H);
+    std::vector<uint8_t> out((size_t)W * H * 3, 0);
+    if (px.size() >= out.size()) {
+        std::copy(px.begin(), px.begin() + out.size(), out.begin());
+    }
+    std::fwrite(out.data(), 1, out.size(), f);
+    std::fclose(f);
+}
+
 }  // namespace
 
 // FPP's media folder: this checkout stands in for the plugin's own folder,
@@ -575,6 +595,9 @@ int main(int argc, char **argv) {
 
     if (o.headless) {
         printFrame(model->hostShown(), o.width, o.height);
+        if (!o.ppm.empty()) {
+            saveFrame(model->hostShown(), o.width, o.height, o.ppm);
+        }
     }
     for (FPPArcadeGame *g : games) {
         if (g->isRunning()) {

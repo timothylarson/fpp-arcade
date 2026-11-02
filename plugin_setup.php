@@ -227,10 +227,11 @@ var ARCADE_GAMES = {
     'Road Race': { about: 'Drive down a snowy road past the traffic as it speeds up: presents for points, turbo stars, a snowplough and oncoming cars. A second player joins with the other control and the wall splits into two roads.',
         controls: ['Up/Down: change lane (alone, Right faster, Left brake)', 'B/A: the blue car (B up, A down)', 'The other control any time: a second car joins'],
         options: [LIVES] },
-    'Snowball Fight': { about: 'Two elves on snowy hills take turns throwing snowballs against the wind; every snowball blows a crater in the snow. First to knock the other out wins. Alone, the computer plays the green elf.',
-        controls: ['Red (D-pad): Left/Right aim, hold Up to charge, let go to throw', 'Green (A/B): hold B to swing the aim, hold A to charge, let go', 'A or B any time: take over the green elf'],
-        options: [{ name: 'Hits', label: 'Hits to knock out', type: 'number', def: 3, min: 1, max: 9, hint: 'Health pips each elf starts with.' },
-                  { name: 'Turn Time', label: 'Turn time (seconds)', type: 'number', def: 15, min: 5, max: 60, hint: 'Seconds to aim and throw before the turn passes.' },
+    'Snowball Fight': { about: 'Two teams of elves on snowy hills over icy water take turns throwing snowballs against the wind, like the artillery games with worms: walk, hop, aim, throw. Every snowball blows a crater in the snow and knocks elves away from the blast - off ledges and into the water. The last team standing wins. Alone, the computer plays green.',
+        controls: ['On your turn: Left/Right walk, B hop', 'Up/Down aim, hold A to charge, let go to throw', 'A at the start of the computer\'s turn: play that team'],
+        options: [{ name: 'Elves', label: 'Elves a team', type: 'number', def: 3, min: 1, max: 3, hint: 'Two at most on a wall under 40 wide.' },
+                  { name: 'Health', label: 'Health each elf', type: 'number', def: 4, min: 1, max: 9, hint: 'A direct hit costs 2, a near miss or a hard landing 1; the water, all of it.' },
+                  { name: 'Turn Time', label: 'Turn time (seconds)', type: 'number', def: 20, min: 5, max: 60, hint: 'Seconds to walk, aim and throw before the turn passes.' },
                   { name: 'Wind', label: 'Strongest wind', type: 'number', def: 5, min: 0, max: 10, hint: '0 for no wind; 5 drifts a throw across the wall about 9 LEDs.' },
                   { name: 'Computer Skill', label: 'Computer skill', type: 'number', def: 3, min: 1, max: 5, hint: 'How well the computer aims when it plays the green elf.' }] },
     'Breakout Versus': { about: 'Two players, one controller: a paddle at the bottom and one at the top, a wall of bricks between, and a ball each. Get yours past the other paddle; first to Goals wins.',
@@ -250,10 +251,10 @@ var ARCADE_GAMES = {
         options: [{ name: 'Brightness', label: 'Brightness (%)', type: 'number', def: 50, min: 1, max: 100 },
                   { name: 'Palette', label: 'Palette', type: 'select', def: 'Frost', choices: [['Frost', 'Frost'], ['Christmas', 'Christmas']] },
                   { name: 'Round Length', label: 'Round length (seconds)', type: 'number', def: 45, min: 10, max: 600 },
-                  { name: 'Start After', label: 'Start after (seconds in view)', type: 'number', def: 2, min: 0, max: 60 },
                   { name: 'Step Up', label: 'When someone steps up', type: 'select', def: '0',
                     choices: [['0', 'Bubbles to pop (no timer)'], ['1', 'A timed round']],
                     hint: 'Bubbles to pop: whoever stands in view gets bubbles drifting in to pop, with no countdown, timer or score, until they leave. A timed round: a 3-2-1 countdown and a round against the clock. A or B starts a timed round either way.' },
+                  { name: 'Start After', label: 'Start after (seconds in view)', type: 'number', def: 2, min: 0, max: 60 },
                   { name: 'Sensitivity', label: 'Sensitivity (% of LEDs)', type: 'number', def: 3, min: 1, max: 100, hint: 'How much of the matrix someone must cover to count.' },
                   { name: 'Start Automatically', label: 'Start automatically', type: 'select', def: '0',
                     choices: [['0', 'No'], ['1', 'Yes'], ['2', 'When it was the last game played']],
@@ -309,7 +310,7 @@ var ENDSHOW_GOOD = {
     'Shape Fit': [300, 'Total score'], 'Breakout Versus': [3, 'Goals the winner wins by'],
     'Stick Bridge': [10, 'Score (bridges, plus a point per perfect landing)'], 'Sky Jump': [600, 'Score'],
     'Reindeer Run': [600, 'Score'], 'Road Race': [2000, 'Metres driven'],
-    'Snowball Fight': [2, 'Health left', 'Two players: the winner needs this much health left. Beating the computer always counts.']
+    'Snowball Fight': [2, 'Elves left standing', 'Two players: the winning team needs this many elves left standing. Beating the computer always counts.']
 };
 Object.keys(ENDSHOW_GOOD).forEach(function (g) {
     var d = ENDSHOW_GOOD[g];

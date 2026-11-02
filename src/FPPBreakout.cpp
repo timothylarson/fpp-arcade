@@ -1928,8 +1928,9 @@ public:
                 sound("LoseLife");
                 LogInfo(VB_PLUGIN, "[Breakout] Life lost. Lives remaining=%d (level %d)", lives, currentLevel + 1);
 
-                // Clear transient power-ups/effects on death
-                powerUps.clear();
+                // The paddle's powers end; a capsule still falling keeps
+                // falling, to be caught after the respawn, and an open portal
+                // stays open - what's out on the field isn't lost.
                 lasers.clear();
                 powerBallActive = false;
                 stickyActive = false;

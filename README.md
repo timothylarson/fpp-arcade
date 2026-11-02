@@ -266,9 +266,10 @@ paddle's ends turn red and A or B fires two beams), **expand** (blue), **triple 
 As in Arkanoid, one capsule falls at a time, none during triple ball, and never the power the
 paddle already has; *Capsule chance* (20%) is how many broken bricks drop one when one can.
 Catching a capsule ends the paddle's sticky, expand or laser, so it has one of those at a time
-(slow and the power ball carry on). The ball leaves the paddle at a slight angle, never straight
-up. **Silver** bricks take two or three hits and **gold** ones can't be broken; both ring and
-flash when hit, and a shine crosses them now and then. Clearing a level gives two extra lives (up to 9, the
+(slow and the power ball carry on). Losing the ball ends the paddle's powers, but a capsule
+still falling can be caught after, and an open portal stays open. The ball leaves the paddle
+at a slight angle, never straight up. **Silver** bricks take two or three hits and **gold** ones
+can't be broken; both ring and flash when hit, and a shine crosses them now and then. Clearing a level gives two extra lives (up to 9, the
 same limit as the extra-life capsule). Each level makes the ball and the paddle 10% faster,
 up to *Fastest ball* (1.3 times level 1 by default, reached at level 4). *Ball speed* is 0.8 by
 default - the wall is only 25 LEDs tall, so the ball is soon back at the paddle - and *Paddle

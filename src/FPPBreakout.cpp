@@ -418,6 +418,7 @@ class BreakoutEffect : public FPPArcadeGameEffect {
 public:
     int userBrickWidth = 2;
     bool spacingEnabled = true;
+    bool spaced = true;        // spacingEnabled, unless the row had to drop its gaps to fit
     bool rowGaps = false;      // a gap between rows, or rows stacked edge to edge
     int topSpace = 3;          // with stacked rows: LEDs above the top row for the ball
     int maxBricksPerRow = 15;
@@ -560,16 +561,37 @@ public:
 
         float remainingWidth = w - brickWidth * brickCols;
         // Fix: No black pixel gap when spacing is disabled
+        spaced = spacingEnabled;
         float horizontalGap = 0.0f;
-        if (spacingEnabled) {
+        if (spaced) {
             horizontalGap = std::max(1.0f, std::floor(remainingWidth / (brickCols + 1)));
+        }
+
+        // A row wider than the field put its last columns past the edge, where
+        // the ball can't reach them and the level can't be cleared (15 two-LED
+        // bricks with gaps need 46 LEDs; the halves are 30). The gap on the
+        // right may go, as it always has, but no brick: the gaps go first, then
+        // the bricks narrow, then columns come off both ends.
+        const int avail = (userPlayfieldW > 0 && userPlayfieldW <= (int)w) ? userPlayfieldW : (int)w;
+        auto overflows = [&] { return brickCols * (brickWidth + horizontalGap) > avail; };
+        int firstCol = 0;
+        if (overflows() && spaced) {
+            spaced = false;
+            horizontalGap = 0.0f;
+        }
+        if (overflows()) {
+            brickWidth = std::max(1, avail / brickCols);
+        }
+        if (overflows()) {
+            firstCol = (brickCols - avail) / 2;
+            brickCols = avail;
         }
 
         // Width the laid-out row actually occupies, including the outer gaps.
         // Flooring the gap leaves a remainder, which used to pile up on the right
         // and pushed the whole field off-centre; centring the span fixes that and
         // gives the ball a wall it can see.
-        float span = brickCols * brickWidth + (spacingEnabled ? (brickCols + 1) * horizontalGap : 0.0f);
+        float span = brickCols * brickWidth + (spaced ? (brickCols + 1) * horizontalGap : 0.0f);
         if (span > w) {
             span = w;
         }
@@ -577,7 +599,7 @@ public:
         fieldX = std::floor((w - fieldW) / 2.0f);
 
         // Calculate X positions for each column, inside the centred field
-        float curX = fieldX + (spacingEnabled ? horizontalGap : 0.0f);
+        float curX = fieldX + (spaced ? horizontalGap : 0.0f);
         for (int c = 0; c < brickCols; ++c) {
             columnStarts[c] = curX;
             curX += brickWidth + horizontalGap;
@@ -619,8 +641,8 @@ public:
         // Build blocks based on the level definition
         for (int row = 0; row < brickRows; ++row) {
             const std::string &line = level.rows[row];
-            for (int col = 0; col < brickCols && col < (int)line.size(); ++col) {
-                char ch = line[col];
+            for (int col = 0; col < brickCols && firstCol + col < (int)line.size(); ++col) {
+                char ch = line[firstCol + col];
                 auto tmplIt = BRICK_TYPES.find(ch);
                 if (tmplIt == BRICK_TYPES.end()) {
                     continue;
@@ -642,7 +664,7 @@ public:
                 int baseB = tmpl.color & 0xFF;
 
                 float brightnessFactor = 1.0f;
-                if (!spacingEnabled && (col % 2 == 1)) {
+                if (!spaced && (col % 2 == 1)) {
                     brightnessFactor = 0.5f;
                 }
 
@@ -738,7 +760,7 @@ public:
     // Walls, bricks and the seams between bricks, after the ball has moved.
     void collideBall(Ball &ball) {
         // Use tighter collision when spacing is disabled so ball can pass cleanly
-        float gapPadding = spacingEnabled ? 1.0f : 0.0f;
+        float gapPadding = spaced ? 1.0f : 0.0f;
         {
             bounceOffWalls(ball);
 
@@ -891,7 +913,7 @@ public:
                 // Treat the seam as CLOSED by giving it a small thickness.
                 // This keeps the ball from entering visually dotted rows.
                     // Use a smaller gap closure when spacing is disabled
-                    float gapClosureSize = spacingEnabled ? 0.5f : 0.2f;
+                    float gapClosureSize = spaced ? 0.5f : 0.2f;
                     float closedStart = gapStart - gapClosureSize;
                     float closedEnd   = gapEnd   + gapClosureSize;
 
@@ -1718,10 +1740,20 @@ public:
         if (showingLevelIntro) {
             levelIntroTimerMs -= elapsedMs;
             CopyToModel(0.2f, false);
-            int scl = fitTextScale({levelIntroText}, std::max(1, (int)paddle.height));
+            // On two lines, as GAME OVER is, when one won't fit: FINAL BOSS
+            // is 39 LEDs and LEVEL 10 31, and the halves are 30 wide.
+            std::vector<std::string> introLines{levelIntroText};
+            const size_t space = levelIntroText.find(' ');
+            if (space != std::string::npos && (int)levelIntroText.size() * 4 - 1 > model->getWidth()) {
+                introLines = {levelIntroText.substr(0, space), levelIntroText.substr(space + 1)};
+            }
+            int scl = fitTextScale(introLines, std::max(1, (int)paddle.height));
             int introY = (int)((model->getHeight()/2 - (6 * scl)) / scl);
             if (introY < 0) introY = 0;
-            outputString(levelIntroText, centeredTextX(levelIntroText, scl), introY, 255, 255, 255, scl);
+            for (const std::string &line : introLines) {
+                outputString(line, centeredTextX(line, scl), introY, 255, 255, 255, scl);
+                introY += 6;
+            }
             model->flushOverlayBuffer();
             if (levelIntroTimerMs <= 0.0) {
                 showingLevelIntro = false;

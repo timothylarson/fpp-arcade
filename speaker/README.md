@@ -180,5 +180,8 @@ the speaker either way.
   than 150 ms later than usual, since a bounce heard after the bounce is worse than none; music
   and other long sounds still play. Its page shows how many it skipped and how late the
   latest was. Firmware 1.3 and later; with an older plugin every sound plays.
+- The 150 ms is **Late sounds** on the Arcade Games page, for every speaker; 0 plays every
+  sound however late. A speaker can have its own instead (**Skip sounds later than** on its page,
+  or its Settings on the Arcade Games page); left blank, it follows FPP's. Firmware 1.8 and later.
 - Messages are plain UDP (see `src/ArcadeSound.h` in the plugin), so a sound-effects speaker can
   be built from anything that can play a clip when told to.

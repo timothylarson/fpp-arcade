@@ -587,7 +587,8 @@ public:
     // page's controls for a controller speaker, passed on by FPP (see
     // ArcadeSound::speakerRequest). do is status (its /status JSON), volume
     // (v, show: 0-100, either; save=1 keeps it), test, sync, or save (POST:
-    // name, model, show, ledAlways, showOffset - the speaker restarts).
+    // name, model, show, ledAlways, showOffset, lateMs (-1 for FPP's) - the
+    // speaker restarts).
     static HttpResponsePtr speakerApi(const HttpRequestPtr &req) {
         const std::string ip = req->getParameter("ip"), what = req->getParameter("do");
         auto pct = [&](const std::string &k) { return std::to_string(std::clamp(atoi(req->getParameter(k).c_str()), 0, 100)); };
@@ -637,6 +638,12 @@ public:
                    (req->getParameter("show") == "on" ? "&show=on" : "") +
                    (req->getParameter("ledAlways") == "on" ? "&ledAlways=on" : "") +
                    "&showOffset=" + std::to_string(std::clamp(atoi(req->getParameter("showOffset").c_str()), -2000, 2000));
+            // lateMs: -1 is as FPP says (blank to the speaker); left out, the speaker keeps its own.
+            const std::string late = req->getParameter("lateMs");
+            if (!late.empty()) {
+                form += "&lateMs=" + (atoi(late.c_str()) < 0 ? std::string()
+                                                            : std::to_string(std::clamp(atoi(late.c_str()), 0, 5000)));
+            }
         } else {
             return makeStringResponse("Unknown request", 400);
         }

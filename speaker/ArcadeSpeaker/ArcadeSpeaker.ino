@@ -6,8 +6,8 @@
 // packet costs at most one sound, and sounds play the moment the event lands.
 //
 //   - Says hello to FPP (UDP 5571) every 3 s: which model it plays for.
-//   - Gets "PLAY <seq> <game>/<name> <gain> <ms>", "STOP <game>" and "SYNC"
-//     back, and skips a short sound that arrives late (see lateness()).
+//   - Gets "PLAY <seq> <game>/<name> <gain> <ms> <late ms>", "STOP <game>" and
+//     "SYNC" back, and skips a short sound that arrives late (see lateness()).
 //   - Fetches the sound files over HTTP from the arcade plugin, at 22.05 kHz
 //     as 8-bit mu-law (half the size of 16-bit, so every game's sounds fit),
 //     when it starts, when told to, and when the list changes (checked every
@@ -42,7 +42,7 @@
 
 #include "page.h"
 
-#define FIRMWARE "1.7"
+#define FIRMWARE "1.8"
 
 // Pins for an ESP32-S3-DevKitC-1; any free GPIOs will do.
 constexpr int PIN_BCLK = 5;    // MAX98357A BCLK
@@ -67,6 +67,7 @@ struct Settings {
     int showVolume = 70;    // 0..100
     int showOffset = 0;     // ms: + plays it later, - earlier
     bool ledAlways = false; // keep the status light on; otherwise it goes dark a minute after it's ready
+    int lateMs = -1;        // skip a short sound later than this (0 never skips); -1 is as FPP says
 } cfg;
 Preferences prefs;
 
@@ -85,6 +86,7 @@ void loadSettings() {
     cfg.showVolume = prefs.getInt("showVol", 70);
     cfg.showOffset = prefs.getInt("showOfs", 0);
     cfg.ledAlways = prefs.getBool("ledOn", false);
+    cfg.lateMs = prefs.getInt("lateMs", -1);
     prefs.end();
 }
 
@@ -100,6 +102,7 @@ void saveSettings() {
     prefs.putInt("showVol", cfg.showVolume);
     prefs.putInt("showOfs", cfg.showOffset);
     prefs.putBool("ledOn", cfg.ledAlways);
+    prefs.putInt("lateMs", cfg.lateMs);
     prefs.end();
 }
 
@@ -154,9 +157,15 @@ void stopVoices(const char *game) {
     portEXIT_CRITICAL(&voiceMux);
 }
 
-constexpr int LATE_MS = 150;              // a short sound arriving later than this is skipped
+constexpr int LATE_MS = 150;              // a short sound arriving later than this is skipped, unless set otherwise
 constexpr size_t SHORT_FRAMES = RATE;     // under a second is an effect; longer (music) always plays
 uint32_t lateSkipped = 0;
+int fppLateMs = -1;                       // the limit FPP last sent (plugins before it had one don't)
+
+// The limit in use: this speaker's own, else FPP's, else LATE_MS. 0 never skips.
+int lateLimit() {
+    return cfg.lateMs >= 0 ? cfg.lateMs : fppLateMs >= 0 ? fppLateMs : LATE_MS;
+}
 
 // late: how far behind the event this arrived, in ms (see lateness()).
 void playClip(const String &path, float gain, int32_t late = 0) {
@@ -168,7 +177,8 @@ void playClip(const String &path, float gain, int32_t late = 0) {
     }
     const Clip c = it->second;
     xSemaphoreGive(clipLock);
-    if (late > LATE_MS && c.frames < SHORT_FRAMES) {
+    const int limit = lateLimit();
+    if (limit > 0 && late > limit && c.frames < SHORT_FRAMES) {
         ++lateSkipped;   // a bounce heard after the bounce is worse than none
         return;
     }
@@ -603,11 +613,16 @@ void handleEvent(char *msg) {
     lastEventMs = millis();
     lastEvent = msg;
     if (!strncmp(msg, "PLAY ", 5)) {
-        // PLAY <seq> <path> <gain> [<ms>]: older plugins don't send the time.
+        // PLAY <seq> <path> <gain> [<ms> [<late ms>]]: older plugins don't send
+        // the time, or the limit.
         char *seq = strtok(msg + 5, " ");
         char *path = strtok(nullptr, " ");
         char *gain = strtok(nullptr, " ");
         char *ms = strtok(nullptr, " ");
+        char *limit = strtok(nullptr, " ");
+        if (limit) {
+            fppLateMs = constrain(atoi(limit), 0, 5000);
+        }
         if (seq && path) {
             playClip(path, gain ? atof(gain) : 1.0f, ms ? lateness(strtoul(ms, nullptr, 10)) : 0);
             lastPlayMs = millis();
@@ -742,6 +757,9 @@ void handleStatus() {
     j += ",\"late50\":" + String(lateOver50);
     j += ",\"lateSkipped\":" + String(lateSkipped);
     j += ",\"lateWorst\":" + String(lateWorst);
+    j += ",\"lateMs\":" + String(cfg.lateMs);
+    j += ",\"fppLateMs\":" + String(fppLateMs);
+    j += ",\"lateLimit\":" + String(lateLimit());
     j += ",\"ap\":" + json(apMode ? "ArcadeSpeaker-" + boardId() : "");
     j += ",\"fppAsked\":" + String(fppAsked ? "true" : "false");
     j += ",\"fppOk\":" + String(fppAnswered ? "true" : "false");
@@ -820,6 +838,10 @@ void handleSave() {
     cfg.show = web.arg("show") == "on";
     cfg.ledAlways = web.arg("ledAlways") == "on";
     cfg.showOffset = constrain(web.arg("showOffset").toInt(), -2000, 2000);
+    if (web.hasArg("lateMs")) {   // blank is as FPP says; a form without it keeps what's set
+        const String v = web.arg("lateMs");
+        cfg.lateMs = v.length() ? constrain((int)v.toInt(), 0, 5000) : -1;
+    }
     saveSettings();
     web.send(200, "text/plain", "ok");
     delay(500);

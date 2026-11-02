@@ -141,6 +141,11 @@ music has its own volume above.</div>
 <div class="hint">If the music is early or late against the lights: + plays it later, &minus; earlier.</div>
 </div>
 
+<label for="fLate">Skip sounds later than (ms)</label>
+<div class="field"><input type="number" id="fLate" name="lateMs" min="0" max="5000" step="10" style="width:160px"></div>
+<div class="hint" id="lateHint">A short sound (under a second) that the Wi-Fi held up longer than this is skipped, as a
+bounce heard after the bounce is worse than none. Blank uses FPP's setting; 0 plays every sound, however late.</div>
+
 <label class="check"><input type="checkbox" id="fLed" name="ledAlways"> Keep the status light on</label>
 <div class="hint">Otherwise it goes dark a minute after the speaker is ready, and lights again if anything
 needs attention.</div>
@@ -263,7 +268,8 @@ function render(s) {
   // How the Wi-Fi is treating the sounds: FPP stamps each one with its time.
   if (s.timed) {
     const pct = n => (n * 100 / s.timed).toFixed(n * 100 / s.timed < 10 ? 1 : 0) + '%';
-    text('timing', s.lateSkipped ? s.lateSkipped + ' late sounds skipped' : 'No late sounds',
+    text('timing', (s.lateSkipped ? s.lateSkipped + ' late sounds skipped' : 'No late sounds') +
+         (s.lateLimit > 0 ? ' (over ' + s.lateLimit + ' ms)' : ' (none are skipped)'),
          pct(s.late50) + ' of ' + s.timed + ' arrived over 50 ms late; the latest ' + s.lateWorst + ' ms');
   } else {
     text('timing', s.events ? 'FPP doesn\'t time its sounds' : 'No sounds yet',
@@ -277,6 +283,8 @@ function render(s) {
   if (!filled || !dirty) {
     $('fName').value = s.name; $('fModel').value = s.model; $('fFpp').value = s.fpp; $('fSsid').value = s.ssid;
     $('fShow').checked = s.show; $('fShowOfs').value = s.showOffset; $('fLed').checked = s.ledAlways;
+    $('fLate').value = s.lateMs >= 0 ? s.lateMs : '';
+    $('fLate').placeholder = 'FPP\'s: ' + (s.fppLateMs >= 0 ? s.fppLateMs : 150);
     nameHint();
     if (!filled && s.connected) loadModels();
     filled = true;

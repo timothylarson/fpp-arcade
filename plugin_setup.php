@@ -100,6 +100,10 @@ Saving applies straight away, without restarting FPP, and stops any game being p
     </select>
     <div class="hint">A USB sound card can be plugged in at any time; it's picked up within a few seconds.</div></td></tr>
 <tr><td>Volume (%)</td><td><input type="number" id="sndVolume" min="0" max="100" step="5"></td></tr>
+<tr><td>Late sounds</td><td>Skip a short sound arriving more than <input type="number" id="sndLate" min="0" max="5000" step="10" style="width: 80px"> ms late
+    <div class="hint">For the controller speakers: now and then the Wi-Fi holds a packet up, and a bounce heard after the bounce is
+    worse than none. Sounds of a second or more always play. 0 plays every sound, however late. A speaker can have its own
+    (its Settings below).</div></td></tr>
 <tr><td>Stream to</td><td><input type="text" id="sndHost" placeholder="computer's IP address" style="width: 200px">
     port <input type="number" id="sndPort" min="1" max="65535" style="width: 90px">
     <div class="hint">Sends the game sounds over the network too, for the Matrix Viewer on a Mac to play (turn on Game sound in its
@@ -151,7 +155,7 @@ Saving applies straight away, without restarting FPP, and stops any game being p
 
 <script>
 var arcadeConfig = <?= json_encode($arcadeConfig) ?>;
-var ARCADE_SOUND_DEFAULTS = { enabled: false, device: 'auto', volume: 80, streamHost: '', streamPort: 5570 };
+var ARCADE_SOUND_DEFAULTS = { enabled: false, device: 'auto', volume: 80, streamHost: '', streamPort: 5570, lateMs: 150 };
 arcadeConfig.sound = $.extend({}, ARCADE_SOUND_DEFAULTS, arcadeConfig.sound || {});
 arcadeConfig.shows = $.extend({ theme: 'date' }, arcadeConfig.shows || {});
 arcadeConfig.demos = $.extend({ idle: 5, between: 0, length: 60 }, arcadeConfig.demos || {});
@@ -365,6 +369,7 @@ function arcadeShowSound() {
     $('#sndVolume').val(s.volume);
     $('#sndHost').val(s.streamHost);
     $('#sndPort').val(s.streamPort);
+    $('#sndLate').val(s.lateMs);
     $('#arcadeSound tr').not(':first').toggle(!!s.enabled);
 }
 $('#arcadeSound').on('change input', 'input, select', function () {
@@ -374,6 +379,8 @@ $('#arcadeSound').on('change input', 'input, select', function () {
     s.volume = parseInt($('#sndVolume').val(), 10) || 0;
     s.streamHost = $.trim($('#sndHost').val());
     s.streamPort = parseInt($('#sndPort').val(), 10) || 5570;
+    var late = parseInt($('#sndLate').val(), 10);
+    s.lateMs = isNaN(late) ? 150 : Math.max(0, Math.min(5000, late));
     $('#arcadeSound tr').not(':first').toggle(s.enabled);
     arcadeSetDirty(true);
 });
@@ -660,8 +667,10 @@ function arcadeSpeakerCard(s) {
     h += '<label><input type="checkbox" class="spkSetShow"> Play the show\'s music</label>';
     h += '<label><input type="checkbox" class="spkSetLed"> Keep the status light on</label>';
     h += '<label>Music timing <input type="number" class="spkSetOffset" min="-2000" max="2000" step="10" style="width:80px"> ms</label>';
+    h += '<label class="spkLateOnly">Skip sounds later than <input type="number" class="spkSetLate" min="0" max="5000" step="10" style="width:80px"> ms</label>';
     h += '<button type="button" class="buttons spkSave">Save and restart it</button></div>';
-    h += '<div class="hint">Saving restarts the speaker (a few seconds). Its Wi-Fi and FPP address are kept; change those on its own page.</div></div>';
+    h += '<div class="hint">Saving restarts the speaker (a few seconds). Its Wi-Fi and FPP address are kept; change those on its own page.';
+    h += '<span class="spkLateOnly"> Skip sounds later than, left blank, follows <i>Late sounds</i> above.</span></div></div>';
     return $(h + '</div>');
 }
 // Fills a card from the speaker's /status.
@@ -689,6 +698,10 @@ function arcadeSpeakerStatus(card) {
             card.find('.spkSetShow').prop('checked', !!st.show);
             card.find('.spkSetLed').prop('checked', !!st.ledAlways);
             card.find('.spkSetOffset').val(st.showOffset || 0);
+            // Firmware 1.8 and later; blank follows the setting above.
+            card.find('.spkLateOnly').toggle(st.lateMs !== undefined);
+            card.find('.spkSetLate').val(st.lateMs >= 0 ? st.lateMs : '')
+                .attr('placeholder', arcadeConfig.sound.lateMs);
         }
         card.data('detail', ', ' + (st.sounds || 0) + ' sounds, signal ' + st.rssi + ' dBm' +
             (st.state && st.state !== 'ready' ? ', ' + st.state : '') + (st.fault ? ', ' + st.fault : ''));
@@ -754,6 +767,7 @@ $('#sndSpeakers').on('input change', '.spkVol, .spkShowVol', function (e) {
     var card = arcadeSpeakerOf(this);
     var data = { name: card.find('.spkSetName').val(), model: card.find('.spkSetModel').val(),
                  showOffset: card.find('.spkSetOffset').val() };
+    if (card.find('.spkLateOnly').is(':visible')) data.lateMs = $.trim(card.find('.spkSetLate').val()) || -1;
     if (card.find('.spkSetShow').is(':checked')) data.show = 'on';
     if (card.find('.spkSetLed').is(':checked')) data.ledAlways = 'on';
     arcadeSpeakerApi(card.data('ip'), 'save', data, true).done(function () {

@@ -1,5 +1,6 @@
 # FPP Arcade Changelog
 
+- Controller speakers (firmware 1.8): how late a sound can be and still play is a setting - *Late sounds* on the Arcade Games page (150 ms as before; 0 plays every sound however late), sent to the speakers with each sound. A speaker can have its own instead, on its page (*Skip sounds later than*) or in its Settings on the Arcade Games page; blank follows FPP's. Its page's Timing line says what it's skipping over.
 - Stacker's end show: the star sits centred on the top of the tree, and the Halloween bat on the hat's tip. On a wall an even number of LEDs wide they were one LED to the right; the bursts as they land are centred too.
 - Stacker: each row dropped is the next note up the C major scale - do, re, mi - from C4. The notes were spread over the tower's height on a pentatonic scale, so level 1 skipped notes and from level 3 rows repeated them. A tower too tall to climb from C4 to the top C (C7) starts lower, its first rows going round the bottom octave. New sounds: Drop17 to Drop29 (Drop1 to Drop29 are C3 to C7).
 - Orb Pop: someone stepping up gets bubbles to pop - no countdown, timer bar or score - for as long as anyone's in view, fading back to attract mode 4 seconds after they leave. A (or B) still starts a timed round, and *When someone steps up* set to *A timed round* brings back the round on stepping up.

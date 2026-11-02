@@ -173,6 +173,7 @@ public:
             volume = std::clamp(cfg.isObject() ? cfg.get("volume", 80).asFloat() : 80.0f, 0.0f, 100.0f) / 100.0f;
             streamHost = cfg.isObject() ? cfg.get("streamHost", "").asString() : "";
             streamPort = cfg.isObject() ? cfg.get("streamPort", 5570).asInt() : 5570;
+            lateMs = std::clamp(cfg.isObject() ? cfg.get("lateMs", 150).asInt() : 150, 0, 5000);
             cache.clear();   // pick up sound files added since
             voices.clear();
         }
@@ -197,8 +198,8 @@ public:
                                 std::chrono::steady_clock::now().time_since_epoch())
                                 .count();
             char msg[256];
-            snprintf(msg, sizeof(msg), "PLAY %u %s/%s %.3f %u", ++eventSeq, game.c_str(), name.c_str(),
-                     std::clamp(gain, 0.0f, 4.0f) * volume, ms);
+            snprintf(msg, sizeof(msg), "PLAY %u %s/%s %.3f %u %d", ++eventSeq, game.c_str(), name.c_str(),
+                     std::clamp(gain, 0.0f, 4.0f) * volume, ms, lateMs.load());
             sendToSpeakers(msg, model);
         }
         std::lock_guard<std::mutex> l(mu);
@@ -560,6 +561,7 @@ private:
     float volume = 0.8f;
     std::string streamHost;
     int streamPort = 5570;
+    std::atomic<int> lateMs{150};
     int sock = -1;
     sockaddr_in dest{};
 #ifndef PLATFORM_OSX

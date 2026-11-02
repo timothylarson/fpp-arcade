@@ -20,11 +20,13 @@
 // hello to UDP port 5571 every few seconds with the model it belongs to:
 //   "FAS-HELLO 1 <model>|<name>|<firmware>|<volume>"
 // and is sent, from that port to wherever its hello came from:
-//   "PLAY <seq> <game>/<name> <gain> <ms>"
+//   "PLAY <seq> <game>/<name> <gain> <ms> <late ms>"
 //                                        play a clip (gain 0..1, volume applied);
 //                                        ms is this player's steady clock, from
 //                                        which firmware 1.3 and later skips a
-//                                        short sound that arrived late
+//                                        short sound that arrived more than
+//                                        late ms late (0: never; firmware 1.8
+//                                        and later, which can also set its own)
 //   "STOP <game>"                        stop a game's clips ("*" for all)
 //   "SYNC"                               the sound files changed: fetch them
 // It fetches the files over HTTP: api/plugin-apis/arcade/sounds lists them
@@ -44,7 +46,8 @@ namespace ArcadeSound {
 // Apply the "sound" object from plugin.fpp-arcade.json:
 //   enabled (bool), device ("auto", "none" or an ALSA name such as
 //   "plughw:1,0"), volume (0-100), streamHost (IP or name, blank for none),
-//   streamPort (default 5570). Safe to call again with new settings.
+//   streamPort (default 5570), lateMs (speakers skip a short sound arriving
+//   later than this, default 150, 0 never). Safe to call again with new settings.
 void configure(const Json::Value &cfg);
 
 // Play a clip. gain scales it (1 = as recorded). model routes it to that

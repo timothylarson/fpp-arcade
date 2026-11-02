@@ -156,7 +156,8 @@ Install from **Content Setup → Plugins** in the FPP web UI, then restart FPPD.
 Select (or *FPP Arcade Select Game*) shows a game's title. Over the next few seconds the title
 gives way to **PRESS START** and **SELECT: NEXT**, then to the game's controls in a few words
 (ARROWS: MOVE, UP OR A: TURN...), then the title again. On a wall too narrow for the controls,
-the title stays. Start plays it; Select moves on to the next game. A title nobody starts or
+the title stays. Start plays it; Select moves on to the next game, and Select with Start held
+down goes back one (again for each Select while Start stays down). A title nobody starts or
 changes clears after 10 seconds, giving the model back to the sequence or the Kinect picture (or
 Orb Pop's ambient mode, below); the first Select after that shows the same game again.
 

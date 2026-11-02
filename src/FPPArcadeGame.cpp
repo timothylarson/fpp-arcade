@@ -994,6 +994,11 @@ void arcadeButton(std::list<FPPArcadeGame *> &games, const std::string &button) 
     if (games.empty()) {
         return;
     }
+    // Start held down on each model, for Start + Select: back a game.
+    static std::map<std::string, bool> startHeld;
+    if (button == "Start - Pressed" || button == "Start - Released") {
+        startHeld[games.front()->getModelName()] = button == "Start - Pressed";
+    }
     if (button.find(" - Released") != std::string::npos) {
         ArcadeDemo::noteInput(games.front()->getModelName());
     } else {
@@ -1026,7 +1031,17 @@ void arcadeButton(std::list<FPPArcadeGame *> &games, const std::string &button) 
     if (button == "Start - Released" || button == "Select - Released") {
         return;
     }
-    if (button == "Select - Pressed") {
+    if (button == "Select - Pressed" && startHeld[games.front()->getModelName()]) {
+        // Select with Start held goes back a game. On a title, that Start
+        // has already begun the game (or, in a game, paused it): stop it.
+        // Still holding Start, each Select goes back another.
+        if (games.front()->isRunning()) {
+            games.front()->stop();
+        }
+        games.push_front(games.back());
+        games.pop_back();
+        arcadeShowTitle(games.front());
+    } else if (button == "Select - Pressed") {
         // After its title has timed out, the first Select brings back the
         // game that's selected rather than skipping past it.
         {

@@ -35,6 +35,7 @@ build/arcade-host --game "Sky Jump" --theme halloween --opt "End Show=2"
 | Z / X | A / B |
 | Return or Space | Start (start, pause) |
 | Tab | Select (the next game, as on the wall) |
+| Return held, Tab | Back a game |
 | D | Save the game being played (or the last one) as its demo |
 | Esc | Quit |
 

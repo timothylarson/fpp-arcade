@@ -1,6 +1,7 @@
 # FPP Arcade Changelog
 
 - Breakout: the gold box (level 4) is level 12 now, after Canyon, and its bottom wall has a door five bricks wide in the middle (it was two). Its only ways in were four breakable bricks in a gold wall, two of them one brick wide, with little room under it to line up a shot - the hardest level of the fifteen, third in. Levels 5 to 12 are each one earlier.
+- Back a game: Select with Start held down shows the previous game's title, and each Select while Start stays down goes back another. On a title Start has already begun the game, and in a game it pauses it; either way that game stops. Select alone still moves on.
 - Breakout: a capsule falling when the ball is lost keeps falling, to be caught after the respawn, as Star Defenders' capsules and Asteroid Orbit's crystals do; it was taken away. The paddle's powers still end, and an open portal still stays open.
 - Asteroid Orbit: a new ship after a crash comes with a full tank and full ammo. It kept what the crashed ship had left, so a ship lost for want of fuel could come back with none.
 - Game titles: a controls line too wide for the model wraps with as many words on a line as fit, not one word a line, so more games show their controls on the 30-wide halves - Breakout (ARROWS: / MOVE / A OR B: / LAUNCH), Stick Bridge, Maze Chase and Stacker. Their pages came to five lines or more, too tall for 25, so the title stayed up instead. The 60-wide wall is unchanged.

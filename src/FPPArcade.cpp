@@ -67,6 +67,7 @@ extern "C" {
 #include "FPPSimpleGames.h"
 #include "ArcadeSound.h"
 #include "ArcadeDemo.h"
+#include "ArcadePedestals.h"
 
 static std::vector<std::string> BUTTONS({
     "Up - Pressed", "Up - Released",
@@ -89,6 +90,7 @@ struct ArcadeControllerInfo {
     std::string name;
     int numButtons;
     int numAxis;
+    int pedestal;   // from its taps (ArcadePedestals.h); 0 none
 };
 
 std::mutex gArcadeControllersLock;
@@ -226,6 +228,18 @@ public:
         FileMonitor::INSTANCE.AddFile(name, FPP_DIR_CONFIG("/plugin.fpp-arcade.json"), reload);
 
         loadGames();
+        // Input another player sent for one of this player's pedestals: its controller joined
+        // that player's receiver (ArcadePedestals.h).
+        ArcadePedestals::setRunner([this](const std::string &model, const std::string &command, const std::string &arg,
+                                          int value) {
+            if (command == "Button") {
+                runCommand({arg, model});
+            } else if (command == "Axis") {
+                runAxisCommand({arg, model, std::to_string(value)});
+            } else if (command == "Select") {
+                selectGame({arg, model});
+            }
+        });
         // Demos (ArcadeDemo.h): record what's played, and play them on idle models.
         Timers::INSTANCE.addPeriodicTimer("ArcadeDemo", 40, [this]() {
             std::lock_guard<std::recursive_mutex> l(gamesLock);
@@ -283,6 +297,8 @@ public:
             && LoadJsonFromFile(FPP_DIR_CONFIG("/plugin.fpp-arcade.json"), root);
         // Sound settings live beside the games, so saving the page applies them too.
         ArcadeSound::configure(haveConfig ? root["sound"] : Json::Value());
+        // And which pedestal is which, and the other players (ArcadePedestals.h).
+        ArcadePedestals::configure(haveConfig ? root["pedestals"] : Json::Value());
         // And the end shows' theme.
         arcadeSetShowTheme(haveConfig && root.isMember("shows") ? root["shows"]["theme"].asString() : "date");
         // And the demos'.
@@ -310,6 +326,7 @@ public:
     virtual std::function<bool()> shutdown() override {
         FileMonitor::INSTANCE.RemoveFile(name, FPP_DIR_CONFIG("/plugin.fpp-arcade.json"));
         ArcadeSound::shutdown();   // its mixer thread runs code in this library
+        ArcadePedestals::shutdown();   // after the listener that calls it; drops the runner, which points here
         Timers::INSTANCE.stopPeriodicTimer("ArcadeDemo");
         std::lock_guard<std::recursive_mutex> l(gamesLock);
         for (auto &a : games) {
@@ -452,6 +469,9 @@ public:
                     c["name"] = j.name;
                     c["buttons"] = j.numButtons;
                     c["axis"] = j.numAxis;
+                    c["pedestal"] = j.pedestal;
+                    // The model it plays here; blank for another player's pedestal (its input goes there).
+                    c["plays"] = j.pedestal ? ArcadePedestals::localModel(j.pedestal) : std::string();
                     response.append(c);
                 }
 
@@ -468,6 +488,8 @@ public:
                 callback(makeStringResponse(v, 200));
             } else if (path == "speakers") {
                 callback(makeStringResponse(ArcadeSound::speakersJson(), 200, "application/json"));
+            } else if (path == "pedestals") {
+                callback(makeStringResponse(ArcadePedestals::statusJson(), 200, "application/json"));
             } else if (path == "speakernames") {
                 // For FPP Arcade Speaker Volume's list: All, each speaker, each model.
                 Json::Value names(Json::arrayValue);
@@ -514,6 +536,7 @@ public:
         auto handleArcade6 = handleArcade;
         auto handleArcade7 = handleArcade;
         auto handleArcade8 = handleArcade;
+        auto handleArcade9 = handleArcade;
 
         // Only the plain paths are needed: Apache rewrites
         // api/plugin-apis/arcade/* to localhost:32322/arcade/*, stripping the
@@ -531,6 +554,7 @@ public:
         FPPPlugins::registerPluginApi("/arcade/speaker", std::move(handleArcade6), {drogon::Get, drogon::Post});
         FPPPlugins::registerPluginApi("/arcade/speakernames", std::move(handleArcade7), {drogon::Get});
         FPPPlugins::registerPluginApi("/arcade/demos", std::move(handleArcade8), {drogon::Get, drogon::Post});
+        FPPPlugins::registerPluginApi("/arcade/pedestals", std::move(handleArcade9), {drogon::Get});
     }
 
     // api/plugin-apis/arcade/demos?model=<model>: that model's last run and
@@ -638,6 +662,11 @@ public:
                    (req->getParameter("show") == "on" ? "&show=on" : "") +
                    (req->getParameter("ledAlways") == "on" ? "&ledAlways=on" : "") +
                    "&showOffset=" + std::to_string(std::clamp(atoi(req->getParameter("showOffset").c_str()), -2000, 2000));
+            // pedestal (firmware 1.9 and later): left out, the speaker keeps its own.
+            const std::string ped = req->getParameter("pedestal");
+            if (!ped.empty()) {
+                form += "&pedestal=" + std::to_string(std::clamp(atoi(ped.c_str()), 0, 9));
+            }
             // lateMs: -1 is as FPP says (blank to the speaker); left out, the speaker keeps its own.
             const std::string late = req->getParameter("lateMs");
             if (!late.empty()) {
@@ -667,6 +696,7 @@ public:
         FPPPlugins::unregisterPluginApi("/arcade/speaker");
         FPPPlugins::unregisterPluginApi("/arcade/speakernames");
         FPPPlugins::unregisterPluginApi("/arcade/demos");
+        FPPPlugins::unregisterPluginApi("/arcade/pedestals");
     }
 
 #ifdef USE_SDL_CONTROLLERS
@@ -743,6 +773,26 @@ public:
             ssize_t n;
             while ((n = read(f, &ev, sizeof(ev))) > 0) {
                 if (!(ev.type & JS_EVENT_INIT)) {
+                    // The pedestal's speaker tapping X (ArcadePedestals.h): which
+                    // pedestal this controller is, not a button for the games.
+                    int pedestal = 0;
+                    bool tap = false;
+                    {
+                        std::lock_guard<std::mutex> lock(joysticksLock);
+                        for (auto &j : joysticks) {
+                            if (j.file == f) {
+                                tap = ev.type == JS_EVENT_BUTTON && ev.number == ArcadePedestals::tapButton();
+                                if (tap) {
+                                    j.taps.edge(ev.value != 0, nowMs());
+                                }
+                                pedestal = j.taps.pedestal();
+                                break;
+                            }
+                        }
+                    }
+                    if (tap) {
+                        continue;
+                    }
                     std::string s = joyName;
                     s += " - ";
                     if (ev.type == 1) {
@@ -757,7 +807,7 @@ public:
                     if (ev.type == 1) {
                         evnt += ":" + std::to_string(ev.value);
                     }
-                    processEvent(evnt, ev.value);
+                    processEvent(evnt, ev.value, pedestal);
                 }
             }
             if (n == 0 || (n < 0 && errno != EAGAIN && errno != EWOULDBLOCK && errno != EINTR)) {
@@ -781,6 +831,20 @@ public:
         bool changed = false;
         {
             std::lock_guard<std::mutex> lock(joysticksLock);
+            const int64_t ms = nowMs();
+            for (auto &j : joysticks) {
+                if (j.taps.poll(ms)) {
+                    const int p = j.taps.pedestal();
+                    if (p) {
+                        const std::string m = ArcadePedestals::localModel(p);
+                        LogInfo(VB_PLUGIN, "FPP Arcade: controller %s is pedestal %d, %s\n", j.name.c_str(), p,
+                                m.empty() ? "another player's: its input goes there" : ("playing " + m).c_str());
+                    } else {
+                        LogInfo(VB_PLUGIN, "FPP Arcade: controller %s has stopped tapping; its mapping applies\n", j.name.c_str());
+                    }
+                    changed = true;
+                }
+            }
             for (auto it = joysticks.begin(); it != joysticks.end();) {
                 // Gone, or its path now belongs to a different device.
                 struct stat now, mine;
@@ -843,7 +907,7 @@ public:
             std::lock_guard<std::mutex> lock(joysticksLock);
             controllers.reserve(joysticks.size());
             for (const auto &j : joysticks) {
-                controllers.push_back({j.name, j.numButtons, j.numAxis});
+                controllers.push_back({j.name, j.numButtons, j.numAxis, j.taps.pedestal()});
             }
         }
         setArcadeControllers(std::move(controllers));
@@ -936,19 +1000,41 @@ public:
     updateControllerSnapshot();
     }
     
-    void processEvent(const std::string &ev, int value) {
+    static int64_t nowMs() {
+        return std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch())
+            .count();
+    }
+
+    // A controller's button or axis, as its mapping on the Controllers page
+    // says. For a controller known to be a pedestal (pedestal > 0, from its
+    // taps), the arcade commands go to that pedestal's model instead of the
+    // mapping's: on this player if its speaker is here, otherwise to the
+    // player whose it is (ArcadePedestals.h), and a pedestal that isn't this
+    // player's runs nothing else here.
+    void processEvent(const std::string &ev, int value, int pedestal = 0) {
         const auto &f = events.find(ev);
-        if (f != events.end()) {
-            if (f->second["command"] != "") {
-                if (f->second["command"] == "FPP Arcade Axis") {
-                    Json::Value val = f->second;
-                    val["args"][2] = std::to_string(value);
-                    CommandManager::INSTANCE.run(val);
-                } else {
-                    CommandManager::INSTANCE.run(f->second);
-                }
+        if (f == events.end() || f->second["command"].asString().empty()) {
+            return;
+        }
+        Json::Value val = f->second;
+        const std::string cmd = val["command"].asString();
+        if (cmd == "FPP Arcade Axis") {
+            val["args"][2] = std::to_string(value);
+        }
+        if (pedestal > 0) {
+            const std::string model = ArcadePedestals::localModel(pedestal);
+            const char *relayAs = cmd == "FPP Arcade Button" ? "Button" : cmd == "FPP Arcade Axis" ? "Axis"
+                                : cmd == "FPP Arcade Select Game" ? "Select" : nullptr;
+            if (relayAs && !model.empty()) {
+                val["args"][1] = model;
+            } else if (relayAs) {
+                ArcadePedestals::relay(pedestal, relayAs, val["args"][0].asString(), cmd == "FPP Arcade Axis" ? value : 0);
+                return;
+            } else if (model.empty()) {
+                return;
             }
         }
+        CommandManager::INSTANCE.run(val);
     }
     
     // ChannelDataPlugin: runs on the output thread as each frame's sequence
@@ -1077,7 +1163,7 @@ public:
 #endif
         }
         Joystick(Joystick &&j) : file(j.file), name(j.name), numButtons(j.numButtons), numAxis(j.numAxis), controller(j.controller), joystickId(j.joystickId),
-                                 path(j.path), dead(j.dead) {
+                                 path(j.path), dead(j.dead), taps(j.taps) {
             j.file = -1;
             j.controller = nullptr;
         }
@@ -1104,6 +1190,7 @@ public:
         int file;
         std::string path;    // /dev/input/jsN (Linux)
         bool dead = false;   // its device has gone; watchJoysticks() closes it
+        ArcadePedestals::TapReader taps;   // which pedestal it is, from its speaker's taps
     };
     
     std::list<Joystick> joysticks;

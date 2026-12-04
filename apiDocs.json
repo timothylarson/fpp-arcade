@@ -3,7 +3,7 @@
         "/arcade/controllers": {
             "get": {
                 "summary": "Detected game controllers",
-                "description": "The joysticks and game controllers the plugin has found, with the button and axis counts reported by each.",
+                "description": "The joysticks and game controllers the plugin has found, with the button and axis counts reported by each, the pedestal each is (from its speaker's taps; 0 none) and the model it plays here (blank for another player's pedestal, whose input goes to that player).",
                 "responses": {
                     "200": {
                         "description": "Controllers",
@@ -22,6 +22,12 @@
                                             },
                                             "axis": {
                                                 "type": "integer"
+                                            },
+                                            "pedestal": {
+                                                "type": "integer"
+                                            },
+                                            "plays": {
+                                                "type": "string"
                                             }
                                         }
                                     }
@@ -30,7 +36,9 @@
                                     {
                                         "name": "Arcade Stick",
                                         "buttons": 12,
-                                        "axis": 2
+                                        "axis": 2,
+                                        "pedestal": 2,
+                                        "plays": "Matrix-Left"
                                     }
                                 ]
                             }
@@ -52,6 +60,34 @@
                                     "type": "string"
                                 },
                                 "example": "Arcade Stick - button: 0, value: 1\n"
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/arcade/pedestals": {
+            "get": {
+                "summary": "Pedestals",
+                "description": "This player's pedestals (each speaker's pedestal number and model, kept ten minutes after its last hello), the tap button, and the other players as looked up from the Other players setting.",
+                "responses": {
+                    "200": {
+                        "description": "Pedestals",
+                        "content": {
+                            "application/json": {
+                                "example": {
+                                    "tapButton": 0,
+                                    "mine": [
+                                        {
+                                            "pedestal": 2,
+                                            "model": "Matrix-Left",
+                                            "secondsAgo": 1
+                                        }
+                                    ],
+                                    "peers": [
+                                        "k8pb-ad.local (10.2.2.164)"
+                                    ]
+                                }
                             }
                         }
                     }

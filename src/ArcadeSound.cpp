@@ -2,6 +2,7 @@
 
 #include "ArcadeSound.h"
 #include "ArcadeDemo.h"
+#include "ArcadePedestals.h"
 #include "ShowTheme.h"
 
 #include <algorithm>
@@ -154,6 +155,7 @@ struct Speaker {
     sockaddr_in addr{};
     std::string model, name, firmware;
     int volume = 0;
+    int pedestal = 0;   // firmware 1.9 and later: the pedestal it taps (ArcadePedestals.h)
     std::chrono::steady_clock::time_point seen;
 };
 
@@ -298,6 +300,10 @@ public:
                 continue;
             }
             buf[n] = 0;
+            if (strncmp(buf, "FAS-INPUT ", 10) == 0) {
+                ArcadePedestals::received(buf, from);   // another player's controller, for a pedestal here
+                continue;
+            }
             if (strncmp(buf, "FAS-HELLO 1 ", 12) != 0) {
                 continue;
             }
@@ -313,7 +319,9 @@ public:
             sp.name = f.size() > 1 ? f[1] : "";
             sp.firmware = f.size() > 2 ? f[2] : "";
             sp.volume = f.size() > 3 ? atoi(f[3].c_str()) : 0;
+            sp.pedestal = f.size() > 4 ? atoi(f[4].c_str()) : 0;
             sp.seen = std::chrono::steady_clock::now();
+            ArcadePedestals::noteSpeaker(sp.pedestal, sp.model);
             char ip[INET_ADDRSTRLEN];
             inet_ntop(AF_INET, &from.sin_addr, ip, sizeof(ip));
             const std::string key = std::string(ip) + ":" + std::to_string(ntohs(from.sin_port));
@@ -383,7 +391,8 @@ public:
             inet_ntop(AF_INET, &sp.addr.sin_addr, ip, sizeof(ip));
             o += "{\"ip\":\"" + std::string(ip) + "\",\"model\":\"" + jsonEscape(sp.model) + "\",\"name\":\"" +
                  jsonEscape(sp.name) + "\",\"firmware\":\"" + jsonEscape(sp.firmware) + "\",\"volume\":" +
-                 std::to_string(sp.volume) + ",\"secondsAgo\":" + std::to_string(ago) + "}";
+                 std::to_string(sp.volume) + ",\"pedestal\":" + std::to_string(sp.pedestal) +
+                 ",\"secondsAgo\":" + std::to_string(ago) + "}";
         }
         return o + "]";
     }

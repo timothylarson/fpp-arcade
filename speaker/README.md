@@ -7,7 +7,9 @@ message for each one, so sounds play within milliseconds of the event and a lost
 busy network costs at most one sound.
 
 The controller's buttons stay on their own wireless board; the speaker is separate, so a sound
-problem never affects play.
+problem never affects play. One wire from the speaker to that board (firmware 1.9, below) tells
+FPP which pedestal the controller is, so its buttons reach its own screen whichever player's
+receiver it joined.
 
 ## Parts (one per controller)
 
@@ -35,6 +37,12 @@ problem never affects play.
                                                      +-------------+
  power bank --- micro-USB charge port of the controller's own wireless board
    USB out 2
+
+                 ESP32-S3                          controller's wireless board
+               +----------+                       +--------------------------+
+               |   GPIO 9 |---[ 1k, optional ]----| X button pad             |
+               |      GND |-----------------------| GND (the panel's ground) |
+               +----------+                       +--------------------------+
 ```
 
 - **Bridge the IN-OUT pads** on the ESP32 board (two small pads by the USB ports on many N16R8
@@ -49,6 +57,13 @@ problem never affects play.
 - Never connect either speaker wire to ground: the amp drives both.
 - Keep the speaker leads short and away from the ESP32's antenna end.
 - Any free GPIOs will do; the pin numbers are at the top of `ArcadeSpeaker.ino`.
+- **GPIO 9 to X** (firmware 1.9): solder it to the X pad on the controller's board, where its other
+  button wires are soldered (the side that isn't ground), and join the ESP32's GND to the board's
+  ground - on a pedestal, the ground bar its buttons share. The speaker pulls X to ground in short
+  taps, as the button would, and otherwise lets go; it never drives the pin high, so it can't power
+  the controller board when that's off. A 1 k resistor in the wire is cheap insurance. Touch the X
+  pad to ground with a jumper first and watch the joystick page: it should come through as a button
+  (number 0 on the SNES pads).
 
 ## Power
 
@@ -105,7 +120,12 @@ checks out, so a failed upload leaves the old firmware running. Settings and sou
 3. On FPP, turn on **Sound** on the Arcade Games page. The speaker appears under *Controller
    speakers* within a few seconds, and fetches the sound files by itself (a minute or so the
    first time).
-4. Its own page (click its name on the Arcade Games page, or browse to
+4. **Pedestal number** (on its page, or its Settings on the Arcade Games page): 1, 2, 3... a
+   different one for each pedestal at the show, or 0 if its X isn't wired. Every two seconds it taps
+   X that many times, and FPP sends that controller's buttons to this speaker's model, whichever
+   player's receiver it's on. On each player, list the others under **Pedestals → Other players**
+   on the Arcade Games page; see the plugin's README.
+5. Its own page (click its name on the Arcade Games page, or browse to
    **http://controller-speaker-xxxx.local**) shows what it's doing and has the volume, a Test
    sound button and Fetch sounds now. Its name starts as *Controller Speaker xxxx*, the last four
    characters of its MAC address, so each speaker is different. The name gives the address: rename

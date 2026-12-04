@@ -114,6 +114,21 @@ Saving applies straight away, without restarting FPP, and stops any game being p
     they work wherever this page does; the <b>FPP Arcade Speaker Volume</b> command sets volumes from a playlist or schedule.</div></td></tr>
 </table>
 
+<h3>Pedestals</h3>
+<table class="opts" id="arcadePedestals">
+<tr><td>Other players</td><td><input type="text" id="pedPeers" placeholder="k8pb-ad.local, k8pb-ae.local" style="width: 320px">
+    <div class="hint">The other FPP players with pedestals, by name or address. A pedestal's controller joins whichever
+    player's receiver is free, so after a player restarts two can end up on each other's screens. With each pedestal's
+    speaker wired to its controller's X pad and given a pedestal number (speaker firmware 1.9, see
+    <code>speaker/README.md</code>), the speaker taps X with that number, and a player sends the buttons of a pedestal that
+    isn't its own to these players, where its speaker is. Players on this player's own network are reached without being
+    listed. Set this on every player.</div></td></tr>
+<tr><td>Tap button</td><td><input type="number" id="pedTapButton" min="0" max="31" style="width: 80px">
+    <div class="hint">The controller button the taps arrive on, as the Controllers page numbers them: 0 for the SNES pads' X.
+    It isn't passed to the games.</div></td></tr>
+<tr><td>Now</td><td><div id="pedNow">Looking...</div></td></tr>
+</table>
+
 <h3>End shows</h3>
 <table class="opts" id="arcadeShows">
 <tr><td>Theme</td><td><select id="showTheme">
@@ -159,6 +174,7 @@ var ARCADE_SOUND_DEFAULTS = { enabled: false, device: 'auto', volume: 80, stream
 arcadeConfig.sound = $.extend({}, ARCADE_SOUND_DEFAULTS, arcadeConfig.sound || {});
 arcadeConfig.shows = $.extend({ theme: 'date' }, arcadeConfig.shows || {});
 arcadeConfig.demos = $.extend({ idle: 5, between: 0, length: 60 }, arcadeConfig.demos || {});
+arcadeConfig.pedestals = $.extend({ peers: '', tapButton: 0 }, arcadeConfig.pedestals || {});
 var arcadeDemoInfo = {};   // by model: {last: {game, seconds}, demos: [{game, seconds}]}
 var ARCADE_NO_DEMO = ['Orb Pop', 'Shape Fit'];
 var arcadeModels = [];
@@ -384,6 +400,33 @@ $('#arcadeSound').on('change input', 'input, select', function () {
     $('#arcadeSound tr').not(':first').toggle(s.enabled);
     arcadeSetDirty(true);
 });
+
+$('#arcadePedestals').on('change input', 'input', function () {
+    arcadeConfig.pedestals.peers = $.trim($('#pedPeers').val());
+    arcadeConfig.pedestals.tapButton = Math.max(0, Math.min(31, parseInt($('#pedTapButton').val(), 10) || 0));
+    arcadeSetDirty(true);
+});
+
+// Which of this player's controllers is which pedestal, this player's own
+// pedestals (from their speakers), and the other players as looked up.
+function arcadeRefreshPedestals() {
+    $.when($.get('api/plugin-apis/arcade/pedestals'), $.get('api/plugin-apis/arcade/controllers')).done(function (p, c) {
+        p = p[0]; c = c[0] || [];
+        var h = '';
+        if (typeof p === 'string') { try { p = JSON.parse(p); } catch (e) { p = {}; } }
+        if (typeof c === 'string') { try { c = JSON.parse(c); } catch (e) { c = []; } }
+        h += '<div><b>This player\'s pedestals:</b> ' + ((p.mine || []).length ? p.mine.map(function (m) {
+            return arcadeEsc(m.pedestal + ' plays ' + m.model) + (m.secondsAgo > 15 ? ' (speaker not heard for ' + m.secondsAgo + ' s)' : '');
+        }).join(', ') : 'none (no speaker with a pedestal number has said hello)') + '</div>';
+        h += '<div><b>Controllers here:</b> ' + (c.length ? c.map(function (j) {
+            return arcadeEsc(j.name) + ': ' + (!j.pedestal ? 'no taps, plays as mapped'
+                : j.plays ? 'pedestal ' + j.pedestal + ', plays ' + arcadeEsc(j.plays)
+                : 'pedestal ' + j.pedestal + ', another player\'s: its buttons go there');
+        }).join('; ') : 'none') + '</div>';
+        h += '<div><b>Other players:</b> ' + ((p.peers || []).length ? p.peers.map(arcadeEsc).join(', ') : 'none listed') + '</div>';
+        $('#pedNow').html(h);
+    }).fail(function () { $('#pedNow').text('Not available (the plugin may need updating on this player).'); });
+}
 
 $('#arcadeDemos').on('change input', 'input', function () {
     arcadeConfig.demos.idle = Math.max(0, parseInt($('#demoIdle').val(), 10) || 0);
@@ -663,7 +706,8 @@ function arcadeSpeakerCard(s) {
     h += '<span class="spkMsg"></span></div>';
     h += '<div class="spkSet" style="display:none"><div class="spkRow">';
     h += '<label>Name <input type="text" class="spkSetName" style="width:180px"></label>';
-    h += '<label>Plays for <select class="spkSetModel"></select></label></div><div class="spkRow">';
+    h += '<label>Plays for <select class="spkSetModel"></select></label>';
+    h += '<label class="spkPedOnly">Pedestal <input type="number" class="spkSetPed" min="0" max="9" style="width:60px"></label></div><div class="spkRow">';
     h += '<label><input type="checkbox" class="spkSetShow"> Play the show\'s music</label>';
     h += '<label><input type="checkbox" class="spkSetLed"> Keep the status light on</label>';
     h += '<label>Music timing <input type="number" class="spkSetOffset" min="-2000" max="2000" step="10" style="width:80px"> ms</label>';
@@ -700,6 +744,9 @@ function arcadeSpeakerStatus(card) {
             card.find('.spkSetOffset').val(st.showOffset || 0);
             // Firmware 1.8 and later; blank follows the setting above.
             card.find('.spkLateOnly').toggle(st.lateMs !== undefined);
+            // Firmware 1.9 and later: the pedestal number it taps (see Pedestals above).
+            card.find('.spkPedOnly').toggle(st.pedestal !== undefined);
+            card.find('.spkSetPed').val(st.pedestal || 0);
             card.find('.spkSetLate').val(st.lateMs >= 0 ? st.lateMs : '')
                 .attr('placeholder', arcadeConfig.sound.lateMs);
         }
@@ -727,7 +774,8 @@ function arcadeRefreshSpeakers() {
                 arcadeSpeakerStatus(card);
             }
             card.find('.spkName').text(s.name || s.ip);
-            card.find('.spkInfo').text(s.model + ', ' + s.ip + ', firmware ' + s.firmware + (card.data('detail') || ''));
+            card.find('.spkInfo').text(s.model + (s.pedestal ? ', pedestal ' + s.pedestal : '') + ', ' + s.ip +
+                ', firmware ' + s.firmware + (card.data('detail') || ''));
             // The hello carries the volume: keep up with changes made elsewhere.
             if (!card.find('.spkVol').is(':active') && !card.data('busy')) {
                 card.find('.spkVol').val(s.volume);
@@ -768,6 +816,7 @@ $('#sndSpeakers').on('input change', '.spkVol, .spkShowVol', function (e) {
     var data = { name: card.find('.spkSetName').val(), model: card.find('.spkSetModel').val(),
                  showOffset: card.find('.spkSetOffset').val() };
     if (card.find('.spkLateOnly').is(':visible')) data.lateMs = $.trim(card.find('.spkSetLate').val()) || -1;
+    if (card.find('.spkPedOnly').is(':visible')) data.pedestal = Math.max(0, Math.min(9, parseInt(card.find('.spkSetPed').val(), 10) || 0));
     if (card.find('.spkSetShow').is(':checked')) data.show = 'on';
     if (card.find('.spkSetLed').is(':checked')) data.ledAlways = 'on';
     arcadeSpeakerApi(card.data('ip'), 'save', data, true).done(function () {
@@ -780,6 +829,7 @@ $('#sndSpeakers').on('input change', '.spkVol, .spkShowVol', function (e) {
 // What each model is doing right now.
 function arcadeRefresh() {
     arcadeRefreshSpeakers();
+    arcadeRefreshPedestals();
     arcadeRefreshDemos();
     var names = arcadeModelNames().filter(function (m) {
         return arcadeConfig.games.some(function (g) { return g.model === m; });
@@ -816,6 +866,8 @@ $.get('api/models').done(function (data) {
     $('#demoIdle').val(arcadeConfig.demos.idle);
     $('#demoBetween').val(arcadeConfig.demos.between);
     $('#demoLength').val(arcadeConfig.demos.length);
+    $('#pedPeers').val(arcadeConfig.pedestals.peers);
+    $('#pedTapButton').val(arcadeConfig.pedestals.tapButton);
     arcadeRefresh();
     setInterval(arcadeRefresh, 3000);
 });

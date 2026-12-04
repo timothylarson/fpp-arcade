@@ -19,6 +19,10 @@
 //   - Takes new firmware over Wi-Fi: POST the .bin to /update (the page has a
 //     button). It goes into the spare app slot and is only switched to once
 //     it's all there and checks out.
+//   - Tells FPP which pedestal it's in (see tapTask()): every two seconds it
+//     taps the controller's spare X button as many times as its pedestal
+//     number, so whichever player's receiver the controller has joined can
+//     tell whose it is and send its buttons to the right screen.
 //
 // Build for "ESP32S3 Dev Module" with Flash Size 16MB, PSRAM "OPI PSRAM" and
 // Partition Scheme "16M Flash (3MB APP/9.9MB FATFS)" - see README.md.
@@ -42,7 +46,7 @@
 
 #include "page.h"
 
-#define FIRMWARE "1.8"
+#define FIRMWARE "1.9"
 
 // Pins for an ESP32-S3-DevKitC-1; any free GPIOs will do.
 constexpr int PIN_BCLK = 5;    // MAX98357A BCLK
@@ -50,6 +54,7 @@ constexpr int PIN_LRC = 6;     // MAX98357A LRC
 constexpr int PIN_DIN = 7;     // MAX98357A DIN
 constexpr int PIN_AMP_SD = 8;  // MAX98357A SD: high plays, low switches the amp off
 constexpr int PIN_LED = 48;    // the board's RGB status light (38 on some boards)
+constexpr int PIN_TAP = 9;     // to the controller board's X pad: pulled to ground taps X (never driven high)
 
 constexpr int RATE = 22050;       // the sounds, as fetched and kept
 constexpr int OUT_RATE = 44100;   // to the amp: one of the MAX98357A's rates, as 22.05 kHz isn't
@@ -68,6 +73,7 @@ struct Settings {
     int showOffset = 0;     // ms: + plays it later, - earlier
     bool ledAlways = false; // keep the status light on; otherwise it goes dark a minute after it's ready
     int lateMs = -1;        // skip a short sound later than this (0 never skips); -1 is as FPP says
+    int pedestal = 0;       // 1-9: taps X this many times (tapTask()); 0 doesn't tap
 } cfg;
 Preferences prefs;
 
@@ -87,6 +93,7 @@ void loadSettings() {
     cfg.showOffset = prefs.getInt("showOfs", 0);
     cfg.ledAlways = prefs.getBool("ledOn", false);
     cfg.lateMs = prefs.getInt("lateMs", -1);
+    cfg.pedestal = prefs.getInt("pedestal", 0);
     prefs.end();
 }
 
@@ -103,6 +110,7 @@ void saveSettings() {
     prefs.putInt("showOfs", cfg.showOffset);
     prefs.putBool("ledOn", cfg.ledAlways);
     prefs.putInt("lateMs", cfg.lateMs);
+    prefs.putInt("pedestal", cfg.pedestal);
     prefs.end();
 }
 
@@ -643,8 +651,43 @@ void sendHello() {
         return;
     }
     udp.beginPacket(ip, FPP_PORT);
-    udp.printf("FAS-HELLO 1 %s|%s|%s|%d", cfg.model.c_str(), cfg.name.c_str(), FIRMWARE, cfg.volume);
+    udp.printf("FAS-HELLO 1 %s|%s|%s|%d|%d", cfg.model.c_str(), cfg.name.c_str(), FIRMWARE, cfg.volume, cfg.pedestal);
     udp.endPacket();
+}
+
+// ------------------------------------------------------------------ pedestal taps
+
+// The controller's buttons are on its own 2.4 GHz board, whose receiver is on
+// an FPP player - but which player's: a controller joins whichever receiver is
+// free, so after a player restarts two pedestals can end up on each other's
+// screens. This pin is wired to the board's X pad, which the pedestals don't
+// use, and every two seconds taps X as many times as the pedestal number. FPP
+// Arcade reads the taps on whichever receiver the controller is on, and this
+// speaker's hello tells its own player the number, so the players between them
+// send the buttons to this speaker's model wherever they arrive.
+//
+// Open drain: a tap pulls the pad to ground, as the button does; otherwise the
+// pin lets go, and it is never driven high, so it can't feed the controller
+// board when that's switched off. Its own task, so a sound fetch (which holds
+// up loop()) doesn't stretch a tap.
+constexpr int TAP_MS = 50, TAP_GAP_MS = 70, TAP_EVERY_MS = 2000;
+uint32_t tapsSent = 0;
+
+void tapTask(void *) {
+    pinMode(PIN_TAP, OUTPUT_OPEN_DRAIN);
+    digitalWrite(PIN_TAP, HIGH);   // let go
+    TickType_t wake = xTaskGetTickCount();
+    for (;;) {
+        vTaskDelayUntil(&wake, pdMS_TO_TICKS(TAP_EVERY_MS));
+        const int n = cfg.pedestal;
+        for (int i = 0; i < n; ++i) {
+            digitalWrite(PIN_TAP, LOW);
+            vTaskDelay(pdMS_TO_TICKS(TAP_MS));
+            digitalWrite(PIN_TAP, HIGH);
+            vTaskDelay(pdMS_TO_TICKS(TAP_GAP_MS));
+        }
+        tapsSent += n > 0;
+    }
 }
 
 // ------------------------------------------------------------------ status
@@ -760,6 +803,8 @@ void handleStatus() {
     j += ",\"lateMs\":" + String(cfg.lateMs);
     j += ",\"fppLateMs\":" + String(fppLateMs);
     j += ",\"lateLimit\":" + String(lateLimit());
+    j += ",\"pedestal\":" + String(cfg.pedestal);
+    j += ",\"tapsSent\":" + String(tapsSent);
     j += ",\"ap\":" + json(apMode ? "ArcadeSpeaker-" + boardId() : "");
     j += ",\"fppAsked\":" + String(fppAsked ? "true" : "false");
     j += ",\"fppOk\":" + String(fppAnswered ? "true" : "false");
@@ -842,6 +887,9 @@ void handleSave() {
         const String v = web.arg("lateMs");
         cfg.lateMs = v.length() ? constrain((int)v.toInt(), 0, 5000) : -1;
     }
+    if (web.hasArg("pedestal")) {   // a form without it keeps what's set
+        cfg.pedestal = constrain((int)web.arg("pedestal").toInt(), 0, 9);
+    }
     saveSettings();
     web.send(200, "text/plain", "ok");
     delay(500);
@@ -868,6 +916,7 @@ void setup() {
     loadClips();
     storageUsed = storageOk ? FFat.usedBytes() : 0;
     xTaskCreatePinnedToCore(audioTask, "audio", 8192, nullptr, 5, nullptr, 1);
+    xTaskCreatePinnedToCore(tapTask, "taps", 2048, nullptr, 3, nullptr, 1);
 
     WiFi.setHostname(hostName().c_str());
     if (cfg.ssid.isEmpty()) {

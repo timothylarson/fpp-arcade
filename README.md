@@ -540,6 +540,35 @@ timing (saving restarts it; its Wi-Fi is changed on its own page). FPP passes al
 speaker, so it works from any computer that can open FPP's pages, even one that can't reach the
 speakers' network. FPP only talks to speakers it has heard from.
 
+## Pedestals: each controller on its own screen
+
+With a 2.4 GHz pad in each pedestal and a receiver on each player, a pad goes back to the
+receiver it last used - unless that one isn't there, as when its player is restarting, and then
+it joins any free receiver in range and keeps it. Two pedestals can end up playing each other's
+screens, and the receivers can't tell the pads apart.
+
+The pedestal's controller speaker fixes that. Wire its **GPIO 9 to the pad's X button** (the pad
+under the button the pedestals don't use), its ground to the panel's ground, and give it a
+**pedestal number** - 1, 2, 3, a different one for each pedestal at the show - on its page or in
+its Settings here (firmware 1.9; see [speaker/README.md](speaker/README.md)). Every two seconds the
+speaker taps X that many times, and its hello tells its own player the number. Then:
+
+- A player reads the taps on each of its controllers, and knows which pedestal each one is. The
+  taps don't reach the games, and they keep the pad awake.
+- A pedestal whose speaker is on this player plays this player's model for it, whichever of this
+  player's receivers it's on - its mapping's model is replaced with the speaker's.
+- A pedestal that isn't this player's has its buttons sent to the other players, and the one
+  whose speaker it is plays them. List the other players under **Pedestals → Other players**, on
+  every player (names or addresses; players on the same network as this one are reached anyway).
+- A controller with no taps works as its mapping says, as before.
+
+Under Pedestals, **Now** shows this player's pedestals, which controller is which, and the other
+players as looked up. *Tap button* is the button number the taps arrive on (0, the SNES pads' X;
+see the joystick page's last events if a receiver numbers its buttons differently). A pedestal is
+known two bursts after its pad connects (about 4 seconds), and let go 7 seconds after its taps stop;
+a tap lost to the radio, or someone pressing X, can't move it. The players send each press to each
+other over UDP 5571, the speakers' port, twice in case one is lost.
+
 ## Commands
 
 The plugin registers three FPP Commands:

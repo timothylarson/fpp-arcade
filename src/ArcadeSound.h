@@ -18,7 +18,9 @@
 // Controller speakers (speaker/ArcadeSpeaker, an ESP32 with an amp) keep their
 // own copy of the sounds and are sent events instead of audio. Each one says
 // hello to UDP port 5571 every few seconds with the model it belongs to:
-//   "FAS-HELLO 1 <model>|<name>|<firmware>|<volume>"
+//   "FAS-HELLO 1 <model>|<name>|<firmware>|<volume>[|<pedestal>]"
+// (the pedestal number, firmware 1.9 and later: see ArcadePedestals.h, whose
+// "FAS-INPUT" datagrams between players arrive on the same port)
 // and is sent, from that port to wherever its hello came from:
 //   "PLAY <seq> <game>/<name> <gain> <ms> <late ms>"
 //                                        play a clip (gain 0..1, volume applied);

@@ -102,6 +102,7 @@ body.setupmode #settings{order:-1}
 <h2>Status</h2>
 <dl>
 <dt>Plays for</dt><dd id="model">-</dd>
+<dt>Pedestal</dt><dd id="ped">-</dd>
 <dt>Address</dt><dd id="addr">-</dd>
 <dt>Wi-Fi</dt><dd id="wifi">-</dd>
 <dt>FPP</dt><dd id="fpp">-</dd>
@@ -129,6 +130,12 @@ body.setupmode #settings{order:-1}
 <label for="fFpp">FPP player</label>
 <div class="field"><input type="text" id="fFpp" name="fpp" inputmode="url" maxlength="60" placeholder="10.0.0.20"></div>
 <div class="hint">Its IP address or name.</div>
+
+<label for="fPed">Pedestal number</label>
+<div class="field"><input type="number" id="fPed" name="pedestal" min="0" max="9" step="1" style="width:160px"></div>
+<div class="hint">1 to 9, a different number for each pedestal at the show. Every two seconds the speaker taps the
+controller's X button this many times (GPIO 9 to the X pad), so FPP Arcade knows which pedestal a controller is
+and sends its buttons to this model, whichever player's receiver it joined. 0 doesn't tap.</div>
 
 <label class="check"><input type="checkbox" id="fShow" name="show"> Play the show's music</label>
 <div class="hint">Plays the music of FPP's playlists and sequences, in time with the lights. On the show's
@@ -243,6 +250,7 @@ function render(s) {
                                                  : 'Off by ' + s.showErr + ' ms, catching up') : '');
   }
   text('model', s.model || 'Not set');
+  text('ped', s.pedestal ? s.pedestal + ' (taps X every 2 s, ' + s.tapsSent + ' so far)' : 'None (doesn\'t tap)');
   if (s.connected) {
     $('wifi').innerHTML = bars(s.rssi);
     $('wifi').append(s.ssid + ' (' + s.rssi + ' dBm)');
@@ -284,6 +292,7 @@ function render(s) {
     $('fName').value = s.name; $('fModel').value = s.model; $('fFpp').value = s.fpp; $('fSsid').value = s.ssid;
     $('fShow').checked = s.show; $('fShowOfs').value = s.showOffset; $('fLed').checked = s.ledAlways;
     $('fLate').value = s.lateMs >= 0 ? s.lateMs : '';
+    $('fPed').value = s.pedestal || 0;
     $('fLate').placeholder = 'FPP\'s: ' + (s.fppLateMs >= 0 ? s.fppLateMs : 150);
     nameHint();
     if (!filled && s.connected) loadModels();

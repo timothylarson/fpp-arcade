@@ -3,9 +3,9 @@
     "name": "FPP Arcade",
     "author": "Daniel Kulp",
     "description": "Various Games to Play on FPP Pixel Overlay Models",
-    "homeURL": "https://github.com/FalconChristmas/fpp-arcade",
-    "srcURL": "https://github.com/FalconChristmas/fpp-arcade.git",
-    "bugURL": "https://github.com/FalconChristmas/fpp-arcade/issues",
+    "homeURL": "https://github.com/timothylarson/fpp-arcade",
+    "srcURL": "https://github.com/timothylarson/fpp-arcade.git",
+    "bugURL": "https://github.com/timothylarson/fpp-arcade/issues",
     "iconURL": "https://raw.githubusercontent.com/FalconChristmas/fpp-arcade/master/icon.png",
     "versions": [
         {
@@ -38,9 +38,38 @@
         {
             "minFPPVersion": "10.0",
             "maxFPPVersion": "0",
-            "branch": "master",
+            "branch": "gameplay-fpp10",
             "sha": "",
-            "allowUpdates": 1
+            "allowUpdates": 0
         }
-    ]
+    ],
+    "privacy": {
+        "summary": "Runs games on this player's matrices. What it sends stays on your own network: game sound to the arcade controller speakers and to a computer you name, and pedestal controller presses to the other arcade players.",
+        "sends": [
+            {
+                "to": "the arcade controller speakers on your network",
+                "what": "game sounds, and the volume, name and pedestal number you set for each speaker",
+                "why": "so each pedestal plays its own game's sounds",
+                "alwaysOn": false
+            },
+            {
+                "to": "the other arcade players you list under Pedestals, and this network's broadcast address",
+                "what": "button presses from a pedestal's controller that joined this player's receiver",
+                "why": "so each pedestal's controller plays the screen it stands in front of",
+                "alwaysOn": false
+            },
+            {
+                "to": "the computer you name for streaming game sound",
+                "what": "game sound",
+                "why": "so the games can be heard on that computer",
+                "alwaysOn": false
+            }
+        ],
+        "collects": [],
+        "sensors": [],
+        "remoteAccess": "lan",
+        "systemChanges": [],
+        "closedCode": false,
+        "other": "Listens on UDP port 5571 for the speakers and for the other arcade players' pedestal presses. Settings are kept in config/plugin.fpp-arcade.json; best scores, demo recordings and game sounds in plugindata/fpp-arcade. They remain after uninstall."
+    }
 }

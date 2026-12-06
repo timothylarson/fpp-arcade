@@ -7,7 +7,7 @@ message for each one, so sounds play within milliseconds of the event and a lost
 busy network costs at most one sound.
 
 The controller's buttons stay on their own wireless board; the speaker is separate, so a sound
-problem never affects play. One wire from the speaker to that board (firmware 1.9, below) tells
+problem never affects play. One wire from the speaker to that board (firmware 1.9 and later, below) tells
 FPP which pedestal the controller is, so its buttons reach its own screen whichever player's
 receiver it joined.
 
@@ -40,7 +40,7 @@ receiver it joined.
 
                  ESP32-S3                          controller's wireless board
                +----------+                       +--------------------------+
-               |   GPIO 9 |---[ 1k, optional ]----| X button pad             |
+               |  GPIO 17 |---[ 1k, optional ]----| X button pad             |
                |      GND |-----------------------| GND (the panel's ground) |
                +----------+                       +--------------------------+
 ```
@@ -57,13 +57,24 @@ receiver it joined.
 - Never connect either speaker wire to ground: the amp drives both.
 - Keep the speaker leads short and away from the ESP32's antenna end.
 - Any free GPIOs will do; the pin numbers are at the top of `ArcadeSpeaker.ino`.
-- **GPIO 9 to X** (firmware 1.9): solder it to the X pad on the controller's board, where its other
+- **GPIO 17 to X** (firmware 1.10; 1.9 used GPIO 9): solder it to the X pad on the controller's board, where its other
   button wires are soldered (the side that isn't ground), and join the ESP32's GND to the board's
   ground - on a pedestal, the ground bar its buttons share. The speaker pulls X to ground in short
   taps, as the button would, and otherwise lets go; it never drives the pin high, so it can't power
   the controller board when that's off. A 1 k resistor in the wire is cheap insurance. Touch the X
   pad to ground with a jumper first and watch the joystick page: it should come through as a button
-  (number 0 on the SNES pads).
+  (number 0 on the SNES pads). The ESP32's GND has to reach the controller board's own ground: on
+  another ground, or on the button's other contact, the taps do nothing. A plug in the wire (JST)
+  lets the controller board come out without unsoldering.
+- **Boards that scan their buttons** (firmware 1.14), such as the AZ-SNES RF-2: X's other side
+  isn't ground but **P53**, which A, B, X, Y and the shoulder buttons share (the D-pad's is P52;
+  only Start and Select go to VSS, the real ground). There, X's pad to ground does nothing, and P53
+  to ground presses that whole group. Wire **X's pad to GPIO 17, P53 to GPIO 16 and VSS to GND**,
+  and set *X button's other side on GPIO* to 16 on the speaker's page: the speaker then pulls P53
+  low only while the board is reading X (its line low), in hardware (the ESP32's MCPWM), as the
+  button does. It skips its taps while the board is asleep, and its page shows both wires
+  (*tapLines* in /status). Leave that setting at 16 on such a board: at 0 GPIO 16 isn't driven,
+  and can sit low enough to hold P53 down.
 
 ## Power
 

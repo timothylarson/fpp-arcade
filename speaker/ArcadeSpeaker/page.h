@@ -134,8 +134,14 @@ body.setupmode #settings{order:-1}
 <label for="fPed">Pedestal number</label>
 <div class="field"><input type="number" id="fPed" name="pedestal" min="0" max="9" step="1" style="width:160px"></div>
 <div class="hint">1 to 9, a different number for each pedestal at the show. Every two seconds the speaker taps the
-controller's X button this many times (GPIO 9 to the X pad), so FPP Arcade knows which pedestal a controller is
+controller's X button this many times (GPIO 17 to the X pad), so FPP Arcade knows which pedestal a controller is
 and sends its buttons to this model, whichever player's receiver it joined. 0 doesn't tap.</div>
+
+<label for="fCommon">X button's other side on GPIO</label>
+<div class="field"><input type="number" id="fCommon" name="tapCommon" min="0" max="48" step="1" style="width:160px"></div>
+<div class="hint">0 if X's other side is ground. On a board that scans its buttons (the AZ-SNES RF-2: X's other side
+is P53, shared with A, B and Y), wire P53 to a free GPIO such as 16 and enter it here: the speaker then pulls P53 low
+only while X's line is, as the button does.</div>
 
 <label class="check"><input type="checkbox" id="fShow" name="show"> Play the show's music</label>
 <div class="hint">Plays the music of FPP's playlists and sequences, in time with the lights. On the show's
@@ -250,7 +256,7 @@ function render(s) {
                                                  : 'Off by ' + s.showErr + ' ms, catching up') : '');
   }
   text('model', s.model || 'Not set');
-  text('ped', s.pedestal ? s.pedestal + ' (taps X every 2 s, ' + s.tapsSent + ' so far)' : 'None (doesn\'t tap)');
+  text('ped', s.pedestal ? s.pedestal + ' (taps X every 2 s, ' + s.tapsSent + ' so far; ' + (s.tapMode || '') + ')' : 'None (doesn\'t tap)');
   if (s.connected) {
     $('wifi').innerHTML = bars(s.rssi);
     $('wifi').append(s.ssid + ' (' + s.rssi + ' dBm)');
@@ -293,6 +299,7 @@ function render(s) {
     $('fShow').checked = s.show; $('fShowOfs').value = s.showOffset; $('fLed').checked = s.ledAlways;
     $('fLate').value = s.lateMs >= 0 ? s.lateMs : '';
     $('fPed').value = s.pedestal || 0;
+    $('fCommon').value = s.tapCommon || 0;
     $('fLate').placeholder = 'FPP\'s: ' + (s.fppLateMs >= 0 ? s.fppLateMs : 150);
     nameHint();
     if (!filled && s.connected) loadModels();

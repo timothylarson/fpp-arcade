@@ -38,6 +38,8 @@
 #include <WebServer.h>
 #include <WiFi.h>
 #include <WiFiUdp.h>
+#include <driver/gpio.h>
+#include <driver/mcpwm_prelude.h>
 #include <esp_wifi.h>
 
 #include <algorithm>
@@ -46,7 +48,7 @@
 
 #include "page.h"
 
-#define FIRMWARE "1.9"
+#define FIRMWARE "1.14"
 
 // Pins for an ESP32-S3-DevKitC-1; any free GPIOs will do.
 constexpr int PIN_BCLK = 5;    // MAX98357A BCLK
@@ -54,7 +56,7 @@ constexpr int PIN_LRC = 6;     // MAX98357A LRC
 constexpr int PIN_DIN = 7;     // MAX98357A DIN
 constexpr int PIN_AMP_SD = 8;  // MAX98357A SD: high plays, low switches the amp off
 constexpr int PIN_LED = 48;    // the board's RGB status light (38 on some boards)
-constexpr int PIN_TAP = 9;     // to the controller board's X pad: pulled to ground taps X (never driven high)
+constexpr int PIN_TAP = 17;    // to the controller board's X pad: pulled to ground taps X (never driven high)
 
 constexpr int RATE = 22050;       // the sounds, as fetched and kept
 constexpr int OUT_RATE = 44100;   // to the amp: one of the MAX98357A's rates, as 22.05 kHz isn't
@@ -74,6 +76,7 @@ struct Settings {
     bool ledAlways = false; // keep the status light on; otherwise it goes dark a minute after it's ready
     int lateMs = -1;        // skip a short sound later than this (0 never skips); -1 is as FPP says
     int pedestal = 0;       // 1-9: taps X this many times (tapTask()); 0 doesn't tap
+    int tapCommon = 0;      // GPIO wired to X's other side when that isn't ground (tapTask()); 0: ground
 } cfg;
 Preferences prefs;
 
@@ -94,6 +97,7 @@ void loadSettings() {
     cfg.ledAlways = prefs.getBool("ledOn", false);
     cfg.lateMs = prefs.getInt("lateMs", -1);
     cfg.pedestal = prefs.getInt("pedestal", 0);
+    cfg.tapCommon = prefs.getInt("tapCommon", 0);
     prefs.end();
 }
 
@@ -111,6 +115,7 @@ void saveSettings() {
     prefs.putBool("ledOn", cfg.ledAlways);
     prefs.putInt("lateMs", cfg.lateMs);
     prefs.putInt("pedestal", cfg.pedestal);
+    prefs.putInt("tapCommon", cfg.tapCommon);
     prefs.end();
 }
 
@@ -670,20 +675,157 @@ void sendHello() {
 // pin lets go, and it is never driven high, so it can't feed the controller
 // board when that's switched off. Its own task, so a sound fetch (which holds
 // up loop()) doesn't stretch a tap.
+//
+// Some controller boards scan their buttons instead (the AZ-SNES RF-2): X's
+// other side isn't ground but P53, the input A, B, X and Y share (the D-pad's
+// is P52), and the board pulls each button's own line low in turn - X's line is
+// also a D-pad direction's - reading P53 and P52 as it goes. There P53 held to
+// ground presses all four, and X's line to ground presses nothing. So with
+// tapCommon set (X's other side, P53, wired to that GPIO), a tap pulls P53 low
+// only while X's line (PIN_TAP) is low - what the button does. The MCPWM does
+// it in hardware: its generator holds the tapCommon pin released (open drain),
+// and X's line is a fault input that, while a tap is on, brakes the output
+// low; it recovers within a microsecond of the line going high.
 constexpr int TAP_MS = 50, TAP_GAP_MS = 70, TAP_EVERY_MS = 2000;
 uint32_t tapsSent = 0;
+String tapMode = "off";
+mcpwm_gen_handle_t tapGen = nullptr;
+
+// GPIOs free for the scan line on an ESP32-S3-DevKitC-1 (N16R8): not the amp's,
+// the light's, the tap pin, strapping pins, USB, flash/PSRAM or the serial port.
+bool tapCommonOk(int g) {
+    static const int ok[] = {1, 2, 4, 10, 11, 12, 13, 14, 15, 16, 18, 21, 39, 40, 41, 42, 47};
+    for (int o : ok) {
+        if (g == o && g != PIN_TAP) {
+            return true;
+        }
+    }
+    return false;
+}
+
+bool startScanTap(int common) {
+    mcpwm_timer_handle_t timer = nullptr;
+    mcpwm_oper_handle_t oper = nullptr;
+    mcpwm_fault_handle_t fault = nullptr;
+    mcpwm_timer_config_t tc = {};
+    tc.group_id = 0;
+    tc.clk_src = MCPWM_TIMER_CLK_SRC_DEFAULT;
+    tc.resolution_hz = 10 * 1000 * 1000;
+    tc.count_mode = MCPWM_TIMER_COUNT_MODE_UP;
+    tc.period_ticks = 10;   // 1 us: how soon a brake ends once the line's high
+    mcpwm_operator_config_t oc = {};
+    oc.group_id = 0;
+    mcpwm_gpio_fault_config_t fc = {};
+    fc.group_id = 0;
+    fc.gpio_num = PIN_TAP;       // X's line: low while the board reads X
+    fc.flags.active_level = 0;
+    fc.flags.pull_up = 1;        // reads high if the board lets the line float between scans
+    mcpwm_generator_config_t gc = {};
+    gc.gen_gpio_num = common;    // P53
+    gc.flags.io_od_mode = 1;     // high lets go, as before; never driven high
+    mcpwm_brake_config_t bc = {};
+    bc.brake_mode = MCPWM_OPER_BRAKE_MODE_CBC;
+    bc.flags.cbc_recover_on_tez = 1;
+    if (mcpwm_new_timer(&tc, &timer) != ESP_OK || mcpwm_new_operator(&oc, &oper) != ESP_OK ||
+        mcpwm_operator_connect_timer(oper, timer) != ESP_OK || mcpwm_new_gpio_fault(&fc, &fault) != ESP_OK ||
+        mcpwm_new_generator(oper, &gc, &tapGen) != ESP_OK) {
+        return false;
+    }
+    bc.fault = fault;
+    if (mcpwm_operator_set_brake_on_fault(oper, &bc) != ESP_OK ||
+        mcpwm_generator_set_action_on_timer_event(
+            tapGen, MCPWM_GEN_TIMER_EVENT_ACTION(MCPWM_TIMER_DIRECTION_UP, MCPWM_TIMER_EVENT_EMPTY, MCPWM_GEN_ACTION_HIGH)) != ESP_OK ||
+        mcpwm_generator_set_action_on_brake_event(
+            tapGen, MCPWM_GEN_BRAKE_EVENT_ACTION(MCPWM_TIMER_DIRECTION_UP, MCPWM_OPER_BRAKE_MODE_CBC, MCPWM_GEN_ACTION_HIGH)) != ESP_OK ||
+        mcpwm_timer_enable(timer) != ESP_OK || mcpwm_timer_start_stop(timer, MCPWM_TIMER_START_NO_STOP) != ESP_OK) {
+        return false;
+    }
+    return true;
+}
+
+// For the status page: how much of the time each tap wire is low, over 20 ms,
+// and how many times it went low - X's line should pulse as the board scans,
+// and P53 sit high unless a button in its group is down (or a tap is on).
+String tapLines() {
+    if (!cfg.tapCommon) {
+        return "";
+    }
+    gpio_input_enable((gpio_num_t)PIN_TAP);
+    gpio_input_enable((gpio_num_t)cfg.tapCommon);
+    int low[2] = {0, 0}, falls[2] = {0, 0}, prev[2] = {1, 1}, n = 0;
+    const int pins[2] = {PIN_TAP, cfg.tapCommon};
+    const int64_t end = esp_timer_get_time() + 20000;
+    while (esp_timer_get_time() < end) {
+        for (int i = 0; i < 2; ++i) {
+            const int v = gpio_get_level((gpio_num_t)pins[i]);
+            low[i] += !v;
+            falls[i] += prev[i] && !v;
+            prev[i] = v;
+        }
+        ++n;
+    }
+    String s;
+    for (int i = 0; i < 2; ++i) {
+        s += String(i ? ", " : "") + "GPIO " + pins[i] + ": low " + String(100.0 * low[i] / max(n, 1), 1) + "%, " +
+             falls[i] + " falls";
+    }
+    return s + " (" + n + " samples)";
+}
+
+// Whether the board is scanning: X's line goes high at least once in 12 ms (it
+// scans every 5 ms or so). Asleep, the board holds its lines low, so a tap
+// would hold P53 low throughout, and wake it reading A, B, X and Y all down.
+uint32_t tapsSkipped = 0;
+bool boardScanning() {
+    const int64_t end = esp_timer_get_time() + 12000;
+    while (esp_timer_get_time() < end) {
+        if (gpio_get_level((gpio_num_t)PIN_TAP)) {
+            return true;
+        }
+    }
+    return false;
+}
+
+void tapPress(bool down) {
+    if (tapGen) {
+        // The brake (X's line low) pulls P53 low only while a tap is on; off,
+        // it lets go (KEEP would hold a low P53 for as long as X's line stays
+        // low, and with the board asleep that's for good).
+        mcpwm_generator_set_action_on_brake_event(
+            tapGen, MCPWM_GEN_BRAKE_EVENT_ACTION(MCPWM_TIMER_DIRECTION_UP, MCPWM_OPER_BRAKE_MODE_CBC,
+                                                 down ? MCPWM_GEN_ACTION_LOW : MCPWM_GEN_ACTION_HIGH));
+    } else {
+        digitalWrite(PIN_TAP, down ? LOW : HIGH);
+    }
+}
 
 void tapTask(void *) {
-    pinMode(PIN_TAP, OUTPUT_OPEN_DRAIN);
-    digitalWrite(PIN_TAP, HIGH);   // let go
+    if (cfg.tapCommon && tapCommonOk(cfg.tapCommon)) {
+        if (startScanTap(cfg.tapCommon)) {
+            tapMode = "GPIO " + String(cfg.tapCommon) + " while X's line is low";
+        } else {
+            tapGen = nullptr;
+            tapMode = "couldn't set up GPIO " + String(cfg.tapCommon) + "; X to ground";
+        }
+    } else {
+        tapMode = "X to ground";
+    }
+    if (!tapGen) {
+        pinMode(PIN_TAP, OUTPUT_OPEN_DRAIN);
+        digitalWrite(PIN_TAP, HIGH);   // let go
+    }
     TickType_t wake = xTaskGetTickCount();
     for (;;) {
         vTaskDelayUntil(&wake, pdMS_TO_TICKS(TAP_EVERY_MS));
         const int n = cfg.pedestal;
+        if (n > 0 && tapGen && !boardScanning()) {
+            ++tapsSkipped;   // asleep: nobody's playing, and a tap would wake it with buttons down
+            continue;
+        }
         for (int i = 0; i < n; ++i) {
-            digitalWrite(PIN_TAP, LOW);
+            tapPress(true);
             vTaskDelay(pdMS_TO_TICKS(TAP_MS));
-            digitalWrite(PIN_TAP, HIGH);
+            tapPress(false);
             vTaskDelay(pdMS_TO_TICKS(TAP_GAP_MS));
         }
         tapsSent += n > 0;
@@ -805,6 +947,10 @@ void handleStatus() {
     j += ",\"lateLimit\":" + String(lateLimit());
     j += ",\"pedestal\":" + String(cfg.pedestal);
     j += ",\"tapsSent\":" + String(tapsSent);
+    j += ",\"tapCommon\":" + String(cfg.tapCommon);
+    j += ",\"tapMode\":" + json(tapMode);
+    j += ",\"tapLines\":" + json(tapLines());
+    j += ",\"tapsSkipped\":" + String(tapsSkipped);
     j += ",\"ap\":" + json(apMode ? "ArcadeSpeaker-" + boardId() : "");
     j += ",\"fppAsked\":" + String(fppAsked ? "true" : "false");
     j += ",\"fppOk\":" + String(fppAnswered ? "true" : "false");
@@ -889,6 +1035,10 @@ void handleSave() {
     }
     if (web.hasArg("pedestal")) {   // a form without it keeps what's set
         cfg.pedestal = constrain((int)web.arg("pedestal").toInt(), 0, 9);
+    }
+    if (web.hasArg("tapCommon")) {   // a form without it keeps what's set
+        const int g = web.arg("tapCommon").toInt();
+        cfg.tapCommon = tapCommonOk(g) ? g : 0;
     }
     saveSettings();
     web.send(200, "text/plain", "ok");

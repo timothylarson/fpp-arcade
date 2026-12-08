@@ -6,15 +6,24 @@
 
 #include <algorithm>
 #include <atomic>
+#include <cerrno>
 #include <chrono>
+#include <condition_variable>
 #include <cstdio>
 #include <cstring>
+#include <ctime>
 #include <deque>
 #include <dirent.h>
+#include <fcntl.h>
 #include <fstream>
 #include <mutex>
+#include <netdb.h>
+#include <poll.h>
 #include <set>
+#include <sys/socket.h>
 #include <sys/stat.h>
+#include <thread>
+#include <unistd.h>
 
 #include "common.h"
 #include "settings.h"
@@ -82,6 +91,209 @@ std::vector<Sound> takeSounds(const std::string &model) {
 }
 
 bool kinectGame(const std::string &g) { return g == "Orb Pop" || g == "Shape Fit"; }
+
+// ------------------------------------------------------ when demos may start
+enum When { ALWAYS, TIMES, SHOW };
+std::atomic<int> whenMode{ALWAYS};
+std::atomic<int> fromMinute{0}, toMinute{0};   // minutes after midnight, local time
+
+// The show watcher: a thread that asks the show's player how it is every few
+// seconds, so tick() never waits on the network. Started the first time the
+// setting is "show"; it sits idle while it's anything else.
+constexpr auto WATCH_EVERY = std::chrono::seconds(5);
+std::mutex watchMu;
+std::condition_variable watchCv;
+std::thread watchThread;
+bool watchRunning = false, watchNow = false;
+std::string watchHost;                 // the player it asks ("" for this one)
+bool showPlaying = false;              // what it last heard
+std::string showNote = "not asked yet";
+
+#ifndef MSG_NOSIGNAL
+#define MSG_NOSIGNAL 0
+#endif
+
+bool waitFd(int fd, short ev, int ms) {
+    pollfd p{fd, ev, 0};
+    return poll(&p, 1, ms) == 1 && (p.revents & (ev | POLLHUP | POLLERR));
+}
+
+// A GET over plain HTTP/1.0 to host (port 80, or host:port), with short
+// timeouts; the body of a 200 reply.
+bool httpGet(const std::string &hostPort, const std::string &path, std::string &body) {
+    body.clear();
+    // host, or host:port
+    const size_t colon = hostPort.rfind(':');
+    const std::string host = colon == std::string::npos ? hostPort : hostPort.substr(0, colon);
+    const std::string port = colon == std::string::npos ? "80" : hostPort.substr(colon + 1);
+    addrinfo hints{}, *res = nullptr;
+    hints.ai_family = AF_INET;
+    hints.ai_socktype = SOCK_STREAM;
+    if (getaddrinfo(host.c_str(), port.c_str(), &hints, &res) != 0 || !res) {
+        return false;
+    }
+    sockaddr_storage to{};
+    const socklen_t toLen = res->ai_addrlen;
+    memcpy(&to, res->ai_addr, std::min((size_t)toLen, sizeof(to)));
+    freeaddrinfo(res);
+    const int fd = socket(AF_INET, SOCK_STREAM, 0);
+    if (fd < 0) {
+        return false;
+    }
+    fcntl(fd, F_SETFL, fcntl(fd, F_GETFL) | O_NONBLOCK);
+    fcntl(fd, F_SETFD, FD_CLOEXEC);
+    bool ok = false;
+    std::string reply;
+    if (connect(fd, (const sockaddr *)&to, toLen) == 0 || (errno == EINPROGRESS && waitFd(fd, POLLOUT, 2000))) {
+        int err = 0;
+        socklen_t len = sizeof(err);
+        getsockopt(fd, SOL_SOCKET, SO_ERROR, &err, &len);
+        const std::string req = "GET " + path + " HTTP/1.0\r\nHost: " + hostPort + "\r\nConnection: close\r\n\r\n";
+        size_t sent = 0;
+        while (!err && sent < req.size() && waitFd(fd, POLLOUT, 2000)) {
+            const ssize_t n = send(fd, req.data() + sent, req.size() - sent, MSG_NOSIGNAL);
+            if (n <= 0) {
+                break;
+            }
+            sent += (size_t)n;
+        }
+        char buf[4096];
+        while (sent == req.size() && reply.size() < 262144 && waitFd(fd, POLLIN, 3000)) {
+            const ssize_t n = recv(fd, buf, sizeof(buf), 0);
+            if (n <= 0) {
+                ok = n == 0;   // closed: the whole reply is in
+                break;
+            }
+            reply.append(buf, (size_t)n);
+        }
+    }
+    close(fd);
+    const size_t head = reply.find("\r\n\r\n");
+    if (!ok || head == std::string::npos || reply.compare(0, 5, "HTTP/") != 0) {
+        return false;
+    }
+    const size_t sp = reply.find(' ');
+    if (sp == std::string::npos || atoi(reply.c_str() + sp + 1) != 200) {
+        return false;
+    }
+    body = reply.substr(head + 4);
+    return true;
+}
+
+// The string value of the first "key" in some JSON at or after from (FPP's
+// status, which needs no more than this).
+std::string jsonString(const std::string &json, const std::string &key, size_t from = 0) {
+    size_t k = json.find("\"" + key + "\"", from);
+    if (k == std::string::npos) {
+        return "";
+    }
+    k = json.find(':', k + key.size() + 2);
+    if (k == std::string::npos) {
+        return "";
+    }
+    k = json.find_first_not_of(" \t\r\n", k + 1);
+    if (k == std::string::npos || json[k] != '"') {
+        return "";
+    }
+    std::string out;
+    for (size_t i = k + 1; i < json.size() && json[i] != '"'; ++i) {
+        if (json[i] == '\\' && i + 1 < json.size()) {
+            ++i;
+        }
+        out += json[i];
+    }
+    return out;
+}
+
+// Ask the show's player how it is: FPP's api/fppd/status, where status_name is
+// "playing" (or "stopping gracefully...", finishing the playlist) while a
+// playlist or sequence runs, and "idle" otherwise.
+void askShow(const std::string &host, bool &playing, std::string &note) {
+    const std::string who = host.empty() ? std::string("this player") : host;
+    std::string body;
+    playing = false;
+    if (!httpGet(host.empty() ? "127.0.0.1" : host, "/api/fppd/status", body)) {
+        note = "can't reach " + who;
+        return;
+    }
+    const std::string status = jsonString(body, "status_name");
+    if (status.empty()) {
+        note = who + " didn't say how it is";
+        return;
+    }
+    playing = status == "playing" || status.rfind("stopping gracefully", 0) == 0;
+    std::string what;
+    const size_t cp = body.find("\"current_playlist\"");
+    if (cp != std::string::npos) {
+        what = jsonString(body, "playlist", cp + 18);
+    }
+    if (what.empty()) {
+        what = jsonString(body, "current_sequence");
+    }
+    note = who + " is " + status + (playing && !what.empty() ? " (" + what + ")" : "");
+}
+
+void watchLoop() {
+    std::unique_lock<std::mutex> l(watchMu);
+    while (watchRunning) {
+        if (whenMode == SHOW) {
+            const std::string host = watchHost;
+            l.unlock();
+            bool playing = false;
+            std::string note;
+            askShow(host, playing, note);
+            l.lock();
+            if (host == watchHost) {   // not changed while it was asking
+                showPlaying = playing;
+                showNote = note;
+            }
+        }
+        watchCv.wait_for(l, WATCH_EVERY, [] { return !watchRunning || watchNow; });
+        watchNow = false;
+    }
+}
+
+int minuteOfDay(const std::string &hhmm) {
+    int h = 0, m = 0;
+    if (sscanf(hhmm.c_str(), "%d:%d", &h, &m) < 1) {
+        return 0;
+    }
+    return std::clamp(h, 0, 23) * 60 + std::clamp(m, 0, 59);
+}
+std::string hhmm(int minute) {
+    char b[8];
+    snprintf(b, sizeof(b), "%02d:%02d", minute / 60 % 24, minute % 60);
+    return b;
+}
+
+bool whenAllows(std::string *why) {
+    switch (whenMode.load()) {
+    case TIMES: {
+        const time_t t = time(nullptr);
+        tm lt{};
+        localtime_r(&t, &lt);
+        const int now = lt.tm_hour * 60 + lt.tm_min, from = fromMinute, to = toMinute;
+        // From after To runs past midnight; the same time both ends is all day.
+        const bool in = from == to || (from < to ? now >= from && now < to : now >= from || now < to);
+        if (why) {
+            *why = "from " + hhmm(from) + " to " + hhmm(to) + ": " + (in ? "yes" : "not") + " now (" + hhmm(now) + ")";
+        }
+        return in;
+    }
+    case SHOW: {
+        std::lock_guard<std::mutex> l(watchMu);
+        if (why) {
+            *why = (showPlaying ? "the show is playing: " : "not while the show is off: ") + showNote;
+        }
+        return showPlaying;
+    }
+    default:
+        if (why) {
+            *why = "any time";
+        }
+        return true;
+    }
+}
 
 std::string safeName(std::string s) {
     for (char &c : s) {
@@ -410,6 +622,9 @@ void schedule(ModelState &st, const std::string &model, PixelOverlayModel *m, st
     if (st.everDemo && now - st.demoEnded < std::chrono::minutes(betweenMinutes)) {
         return;
     }
+    if (!whenAllows(nullptr)) {
+        return;
+    }
     // The model's games in its list order (Select turns the list round).
     std::vector<FPPArcadeGame *> order(list.begin(), list.end());
     std::sort(order.begin(), order.end(), [](FPPArcadeGame *a, FPPArcadeGame *b) { return a->getIdx() < b->getIdx(); });
@@ -446,6 +661,42 @@ void configure(int idleMin, int betweenMin, int lengthSec) {
     idleMinutes = std::clamp(idleMin, 0, 24 * 60);
     betweenMinutes = std::clamp(betweenMin, 0, 24 * 60);
     lengthSecs = std::clamp(lengthSec, 10, 600);
+}
+
+void configureWhen(const std::string &when, const std::string &from, const std::string &to, const std::string &showHost) {
+    fromMinute = minuteOfDay(from);
+    toMinute = minuteOfDay(to);
+    whenMode = when == "times" ? TIMES : when == "show" ? SHOW : ALWAYS;
+    std::lock_guard<std::mutex> l(watchMu);
+    std::string host = showHost;
+    host.erase(0, host.find_first_not_of(" \t"));
+    host.erase(host.find_last_not_of(" \t") + 1);
+    if (host != watchHost) {
+        watchHost = host;
+        showPlaying = false;
+        showNote = "not asked yet";
+    }
+    if (whenMode == SHOW) {
+        watchNow = true;   // ask now, not in a few seconds
+        if (!watchRunning) {
+            watchRunning = true;
+            watchThread = std::thread(watchLoop);
+        }
+        watchCv.notify_all();
+    }
+}
+
+bool allowedNow(std::string &why) { return whenAllows(&why); }
+
+void shutdown() {
+    {
+        std::lock_guard<std::mutex> l(watchMu);
+        watchRunning = false;
+        watchCv.notify_all();
+    }
+    if (watchThread.joinable()) {
+        watchThread.join();
+    }
 }
 
 void noteSound(const std::string &model, bool stop, const std::string &game, const std::string &name, float gain) {

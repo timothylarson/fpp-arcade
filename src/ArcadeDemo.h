@@ -17,7 +17,8 @@
 // ambient mode with nobody in view, plays its games' demos in turn, in the
 // order of its game list, a PRESS START box coming up over them now and then.
 // Any button on the model stops the demo and shows that game's title, ready
-// to play. Orb Pop, set to start automatically, comes back after it.
+// to play. Orb Pop, set to start automatically, comes back after it. The
+// When setting can hold them to set times, or to while the show is playing.
 //
 // Orb Pop and Shape Fit aren't recorded: they play the Kinect's people, and a
 // recording of strangers' silhouettes isn't a demo.
@@ -36,6 +37,20 @@ namespace ArcadeDemo {
 // demos), wait betweenMin minutes of the sequence between one demo and the
 // next (0: one after another), and record the first lengthSecs of a game.
 void configure(int idleMin, int betweenMin, int lengthSecs);
+
+// When demos may start at all (the Demos "When" setting), so a player left on
+// in the day or overnight doesn't play them to an empty street:
+//   "always" - any time (as before);
+//   "times"  - from..to, local "HH:MM", going past midnight if to is earlier;
+//   "show"   - only while the show is playing: while the FPP player at
+//              showHost (blank: this one) is playing a playlist or sequence,
+//              asked every few seconds. Can't reach it: no demos.
+// A demo already playing finishes; none starts after it.
+void configureWhen(const std::string &when, const std::string &from, const std::string &to, const std::string &showHost);
+// Whether demos may start now, and why, for the Arcade Games page.
+bool allowedNow(std::string &why);
+// Stops the show watcher's thread (plugin unload).
+void shutdown();
 
 // A sound played (or stopped, every one of game's, or all if game is "") on a
 // model, from ArcadeSound: a run being recorded there keeps it.

@@ -150,6 +150,20 @@ Saving applies straight away, without restarting FPP, and stops any game being p
     demo and shows that game's title. 0: no demos. To make a demo, play a good game, then click <b>Save as its demo</b>
     under the model's name below: it keeps the start of the game being played, or of the last one, sounds and all.
     Orb Pop and Shape Fit have no demos.</div></td></tr>
+<tr><td>When</td><td><select id="demoWhen">
+        <option value="always">Any time</option>
+        <option value="times">Only between set times</option>
+        <option value="show">Only while the show is playing</option>
+    </select>
+    <span id="demoTimes">from <input type="time" id="demoFrom"> to <input type="time" id="demoTo"></span>
+    <span id="demoShow">on <input type="text" id="demoShowHost" placeholder="this player" style="width: 200px"></span>
+    <div id="demoNow"></div>
+    <div class="hint">Keeps the demos off when nobody's out to see them, with the player left on in the day or overnight.
+    Set times are this player's clock, and can run past midnight (from 16:30 to 01:00). The show is playing while the FPP
+    player named here - the one that runs the show's playlist, by name or address, such as 10.10.115.100 for FPP-Main;
+    blank for this player - is playing a playlist or sequence; it's asked every 5 seconds, and if it can't be reached
+    there are no demos. A demo playing when the time is up finishes, and no other starts. Playing one from its card below
+    works any time.</div></td></tr>
 <tr><td>Demo length (seconds)</td><td><input type="number" id="demoLength" min="10" max="600">
     <div class="hint">How much of the start of a game is recorded for its demo.</div></td></tr>
 <tr><td>Between demos (minutes)</td><td><input type="number" id="demoBetween" min="0" max="1440">
@@ -173,7 +187,8 @@ var arcadeConfig = <?= json_encode($arcadeConfig) ?>;
 var ARCADE_SOUND_DEFAULTS = { enabled: false, device: 'auto', volume: 80, streamHost: '', streamPort: 5570, lateMs: 150 };
 arcadeConfig.sound = $.extend({}, ARCADE_SOUND_DEFAULTS, arcadeConfig.sound || {});
 arcadeConfig.shows = $.extend({ theme: 'date' }, arcadeConfig.shows || {});
-arcadeConfig.demos = $.extend({ idle: 5, between: 0, length: 60 }, arcadeConfig.demos || {});
+arcadeConfig.demos = $.extend({ idle: 5, between: 0, length: 60, when: 'always', from: '16:00', to: '23:00', showHost: '' },
+                              arcadeConfig.demos || {});
 arcadeConfig.pedestals = $.extend({ peers: '', tapButton: 0 }, arcadeConfig.pedestals || {});
 var arcadeDemoInfo = {};   // by model: {last: {game, seconds}, demos: [{game, seconds}]}
 var ARCADE_NO_DEMO = ['Orb Pop', 'Shape Fit'];
@@ -428,12 +443,21 @@ function arcadeRefreshPedestals() {
     }).fail(function () { $('#pedNow').text('Not available (the plugin may need updating on this player).'); });
 }
 
-$('#arcadeDemos').on('change input', 'input', function () {
+$('#arcadeDemos').on('change input', 'input, select', function () {
     arcadeConfig.demos.idle = Math.max(0, parseInt($('#demoIdle').val(), 10) || 0);
     arcadeConfig.demos.between = Math.max(0, parseInt($('#demoBetween').val(), 10) || 0);
     arcadeConfig.demos.length = Math.max(10, Math.min(600, parseInt($('#demoLength').val(), 10) || 60));
+    arcadeConfig.demos.when = $('#demoWhen').val();
+    arcadeConfig.demos.from = $('#demoFrom').val() || '16:00';
+    arcadeConfig.demos.to = $('#demoTo').val() || '23:00';
+    arcadeConfig.demos.showHost = $.trim($('#demoShowHost').val());
+    arcadeShowDemoWhen();
     arcadeSetDirty(true);
 });
+function arcadeShowDemoWhen() {
+    $('#demoTimes').toggle(arcadeConfig.demos.when === 'times');
+    $('#demoShow').toggle(arcadeConfig.demos.when === 'show');
+}
 
 $('#showTheme').on('change', function () {
     arcadeConfig.shows.theme = $(this).val();
@@ -542,6 +566,9 @@ function arcadeRefreshDemos() {
 function arcadeShowDemos(model) {
     var d = arcadeDemoInfo[model];
     if (!d) return;
+    if (d.why) {   // the saved When setting, as the player sees it now
+        $('#demoNow').html('<b>Now:</b> ' + (d.allowed ? 'demos may play' : 'no demos') + ' - ' + arcadeEsc(d.why));
+    }
     var bar = $('#arcadeModels .demoBar').filter(function () { return $(this).attr('data-model') === model; });
     if (d.last && d.last.game) {
         bar.html('Last game: <b>' + arcadeEsc(d.last.game) + '</b>, ' + arcadeTime(d.last.seconds) +
@@ -866,6 +893,11 @@ $.get('api/models').done(function (data) {
     $('#demoIdle').val(arcadeConfig.demos.idle);
     $('#demoBetween').val(arcadeConfig.demos.between);
     $('#demoLength').val(arcadeConfig.demos.length);
+    $('#demoWhen').val(arcadeConfig.demos.when);
+    $('#demoFrom').val(arcadeConfig.demos.from);
+    $('#demoTo').val(arcadeConfig.demos.to);
+    $('#demoShowHost').val(arcadeConfig.demos.showHost);
+    arcadeShowDemoWhen();
     $('#pedPeers').val(arcadeConfig.pedestals.peers);
     $('#pedTapButton').val(arcadeConfig.pedestals.tapButton);
     arcadeRefresh();

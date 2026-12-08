@@ -306,6 +306,10 @@ public:
             const Json::Value d = haveConfig ? root["demos"] : Json::Value();
             ArcadeDemo::configure(d.isMember("idle") ? d["idle"].asInt() : 5, d.isMember("between") ? d["between"].asInt() : 0,
                                   d.isMember("length") ? d["length"].asInt() : 60);
+            ArcadeDemo::configureWhen(d.isMember("when") ? d["when"].asString() : "always",
+                                      d.isMember("from") ? d["from"].asString() : "16:00",
+                                      d.isMember("to") ? d["to"].asString() : "23:00",
+                                      d.isMember("showHost") ? d["showHost"].asString() : "");
         }
         {
             if (haveConfig && root.isMember("games")) {
@@ -328,6 +332,7 @@ public:
         ArcadeSound::shutdown();   // its mixer thread runs code in this library
         ArcadePedestals::shutdown();   // after the listener that calls it; drops the runner, which points here
         Timers::INSTANCE.stopPeriodicTimer("ArcadeDemo");
+        ArcadeDemo::shutdown();   // the show watcher's thread runs code in this library
         std::lock_guard<std::recursive_mutex> l(gamesLock);
         for (auto &a : games) {
             for (auto &g : a.second) {
@@ -558,7 +563,8 @@ public:
     }
 
     // api/plugin-apis/arcade/demos?model=<model>: that model's last run and
-    // saved demos, as {"last": {game, seconds}, "demos": [{game, seconds}]}.
+    // saved demos, as {"last": {game, seconds}, "demos": [{game, seconds}],
+    // "allowed": whether demos may start now (the When setting), "why": ...}.
     // POST with do=save keeps the last run as its game's demo, do=delete&game=
     // removes one, and do=play&game= plays it now.
     HttpResponsePtr demosApi(const HttpRequestPtr &req) {
@@ -602,6 +608,9 @@ public:
             e["seconds"] = d.seconds;
             v["demos"].append(e);
         }
+        std::string why;
+        v["allowed"] = ArcadeDemo::allowedNow(why);
+        v["why"] = why;
         Json::StreamWriterBuilder writer;
         writer["indentation"] = "";
         return makeStringResponse(Json::writeString(writer, v), 200, "application/json");

@@ -67,6 +67,8 @@ struct ModelState {
     bool sampled = false, demoOn = false, everDemo = false;
     std::string lastDemo;   // the game whose demo played last, for taking turns
     Clock::time_point lastCheck;
+    Clock::time_point controllerSeen;   // a pedestal's controller last said to be on
+    bool everController = false;
 };
 
 std::recursive_mutex lock;
@@ -265,6 +267,10 @@ std::string hhmm(int minute) {
     snprintf(b, sizeof(b), "%02d:%02d", minute / 60 % 24, minute % 60);
     return b;
 }
+
+// The Only with a controller on setting (needController()).
+std::atomic<bool> needCtrl{false};
+constexpr auto CONTROLLER_FOR = std::chrono::seconds(10);
 
 bool whenAllows(std::string *why) {
     switch (whenMode.load()) {
@@ -625,6 +631,9 @@ void schedule(ModelState &st, const std::string &model, PixelOverlayModel *m, st
     if (!whenAllows(nullptr)) {
         return;
     }
+    if (needCtrl && (!st.everController || now - st.controllerSeen > CONTROLLER_FOR)) {
+        return;
+    }
     // The model's games in its list order (Select turns the list round).
     std::vector<FPPArcadeGame *> order(list.begin(), list.end());
     std::sort(order.begin(), order.end(), [](FPPArcadeGame *a, FPPArcadeGame *b) { return a->getIdx() < b->getIdx(); });
@@ -686,7 +695,30 @@ void configureWhen(const std::string &when, const std::string &from, const std::
     }
 }
 
-bool allowedNow(std::string &why) { return whenAllows(&why); }
+void needController(bool need) { needCtrl = need; }
+
+void noteController(const std::string &model) {
+    if (model.empty()) {
+        return;
+    }
+    std::lock_guard<std::recursive_mutex> l(lock);
+    ModelState &st = models[model];
+    st.controllerSeen = Clock::now();
+    st.everController = true;
+}
+
+bool allowedNow(const std::string &model, std::string &why) {
+    bool ok = whenAllows(&why);
+    if (needCtrl) {
+        std::lock_guard<std::recursive_mutex> l(lock);
+        auto it = models.find(model);
+        const bool on = it != models.end() && it->second.everController &&
+                        Clock::now() - it->second.controllerSeen <= CONTROLLER_FOR;
+        why += on ? "; its controller is on" : "; no controller on for it (no pedestal taps)";
+        ok = ok && on;
+    }
+    return ok;
+}
 
 void shutdown() {
     {

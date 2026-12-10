@@ -47,8 +47,16 @@ void configure(int idleMin, int betweenMin, int lengthSecs);
 //              asked every few seconds. Can't reach it: no demos.
 // A demo already playing finishes; none starts after it.
 void configureWhen(const std::string &when, const std::string &from, const std::string &to, const std::string &showHost);
-// Whether demos may start now, and why, for the Arcade Games page.
-bool allowedNow(std::string &why);
+// With need on, demos also wait for a controller to be on for the model:
+// a pedestal's controller whose speaker is tapping its number
+// (ArcadePedestals.h), heard by this player or passed on by another whose
+// receiver it joined. noteController() says one is, every couple of seconds;
+// one not heard of for 10 seconds is off. A controller without taps can't be
+// told on from off, so it doesn't count.
+void needController(bool need);
+void noteController(const std::string &model);
+// Whether demos may start on a model now, and why, for the Arcade Games page.
+bool allowedNow(const std::string &model, std::string &why);
 // Stops the show watcher's thread (plugin unload).
 void shutdown();
 

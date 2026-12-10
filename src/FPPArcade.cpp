@@ -238,6 +238,8 @@ public:
                 runAxisCommand({arg, model, std::to_string(value)});
             } else if (command == "Select") {
                 selectGame({arg, model});
+            } else if (command == "On") {
+                ArcadeDemo::noteController(model);   // its controller is on, on that player's receiver
             }
         });
         // Demos (ArcadeDemo.h): record what's played, and play them on idle models.
@@ -310,6 +312,7 @@ public:
                                       d.isMember("from") ? d["from"].asString() : "16:00",
                                       d.isMember("to") ? d["to"].asString() : "23:00",
                                       d.isMember("showHost") ? d["showHost"].asString() : "");
+            ArcadeDemo::needController(d.isMember("needController") && d["needController"].asBool());
         }
         {
             if (haveConfig && root.isMember("games")) {
@@ -564,7 +567,8 @@ public:
 
     // api/plugin-apis/arcade/demos?model=<model>: that model's last run and
     // saved demos, as {"last": {game, seconds}, "demos": [{game, seconds}],
-    // "allowed": whether demos may start now (the When setting), "why": ...}.
+    // "allowed": whether demos may start on it now (When, and Only with a
+    // controller on), "why": ...}.
     // POST with do=save keeps the last run as its game's demo, do=delete&game=
     // removes one, and do=play&game= plays it now.
     HttpResponsePtr demosApi(const HttpRequestPtr &req) {
@@ -609,7 +613,7 @@ public:
             v["demos"].append(e);
         }
         std::string why;
-        v["allowed"] = ArcadeDemo::allowedNow(why);
+        v["allowed"] = ArcadeDemo::allowedNow(model, why);
         v["why"] = why;
         Json::StreamWriterBuilder writer;
         writer["indentation"] = "";
@@ -837,12 +841,17 @@ public:
     // gone, and open any new /dev/input/jsN.
     void watchJoysticks() {
         std::vector<int> added;
+        std::vector<int> tapping;   // the pedestals tapping on our controllers
         bool changed = false;
         {
             std::lock_guard<std::mutex> lock(joysticksLock);
             const int64_t ms = nowMs();
             for (auto &j : joysticks) {
-                if (j.taps.poll(ms)) {
+                const bool moved = j.taps.poll(ms);
+                if (j.taps.pedestal()) {
+                    tapping.push_back(j.taps.pedestal());
+                }
+                if (moved) {
                     const int p = j.taps.pedestal();
                     if (p) {
                         const std::string m = ArcadePedestals::localModel(p);
@@ -885,6 +894,16 @@ public:
                 joysticks.back().path = js;
                 added.push_back(f);
                 changed = true;
+            }
+        }
+        // A pedestal tapping is a controller that's on: for the demos'
+        // Only with a controller on, here or on the player whose it is.
+        for (int p : tapping) {
+            const std::string m = ArcadePedestals::localModel(p);
+            if (!m.empty()) {
+                ArcadeDemo::noteController(m);
+            } else {
+                ArcadePedestals::relay(p, "On", "", 0);
             }
         }
         if (!changed) {

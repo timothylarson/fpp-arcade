@@ -24,7 +24,9 @@
 //     on to received()), sent twice, to each player in the Other players
 //     setting and to the local network's broadcast address. command is
 //     Button, Axis or Select, with FPP Arcade's argument (a button such as
-//     "Start - Pressed", an axis, a game number) and the axis value.
+//     "Start - Pressed", an axis, a game number) and the axis value; or On,
+//     every two seconds while the pedestal taps there, saying its controller
+//     is on (for the demos; a player older than that ignores it).
 //   - A controller with no taps (no speaker wired to it, or switched off)
 //     works as its mapping on the Controllers page says, as before.
 

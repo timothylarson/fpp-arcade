@@ -31,5 +31,5 @@ libfpp-arcade.$(SHLIB_EXT): $(OBJECTS_fpp_arcade_so) $(SRCDIR)/libfpp.$(SHLIB_EX
 	mv -f $@.new $@
 
 clean:
-	rm -f libfpp-arcade.so $(OBJECTS_fpp_arcade_so)
+	rm -f libfpp-arcade.$(SHLIB_EXT) libfpp-arcade.$(SHLIB_EXT).new $(OBJECTS_fpp_arcade_so)
 

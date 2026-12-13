@@ -277,7 +277,16 @@ public:
         }
     }
     
-    void button(const std::string &button) {
+    void button(const std::string &butt) {
+        // With Controls 4, a direction from a joystick's axis comes with the
+        // joystick's name after a '|' (FPPArcadeGame::axis).
+        std::string button = butt;
+        std::string joystickName;
+        const size_t bar = butt.find('|');
+        if (bar != std::string::npos) {
+            button = butt.substr(0, bar);
+            joystickName = butt.substr(bar + 1);
+        }
         if (show.on()) {
             if (button.find("Pressed") != std::string::npos) {
                 show.skip();
@@ -304,9 +313,14 @@ public:
                 racketP1Speed = 0;
             }
         } else if (controls == 4) {
-            // One player on Up/Down, the other on B (up) and A (down). A
-            // release only stops the paddle if it is that button's direction,
-            // so letting go of one while holding the other keeps it moving.
+            // Two players. Up/Down is the first player's - or the second's,
+            // from a controller whose name ends in 2 - and B (up) and A (down)
+            // are the second's as well, so one pad between two people works
+            // too. A release only stops the paddle if it is that button's
+            // direction, so letting go of one while holding the other keeps
+            // it moving.
+            const bool second = joystickName.ends_with("2");
+            int &upDown = second ? racketP2Speed : racketP1Speed;
             if (button == "B Button - Pressed") {
                 racketP2Speed = -1;
             } else if (button == "A Button - Pressed") {
@@ -315,12 +329,12 @@ public:
                        (button == "A Button - Released" && racketP2Speed > 0)) {
                 racketP2Speed = 0;
             } else if (button == "Up - Pressed") {
-                racketP1Speed = -1;
+                upDown = -1;
             } else if (button == "Down - Pressed") {
-                racketP1Speed = 1;
-            } else if ((button == "Up - Released" && racketP1Speed < 0) ||
-                       (button == "Down - Released" && racketP1Speed > 0)) {
-                racketP1Speed = 0;
+                upDown = 1;
+            } else if ((button == "Up - Released" && upDown < 0) ||
+                       (button == "Down - Released" && upDown > 0)) {
+                upDown = 0;
             }
         } else if (controls == 3) {
             if (button == "Right - Pressed") {

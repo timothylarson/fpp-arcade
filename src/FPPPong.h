@@ -11,6 +11,8 @@ public:
     virtual const std::string &getName() override;
     
     virtual void button(const std::string &button) override;
+    // Controls 4 tells the players' controllers apart by name.
+    virtual bool wantsJoystickName() override { return findOption("Controls", "1") == "4"; }
 };
 
 

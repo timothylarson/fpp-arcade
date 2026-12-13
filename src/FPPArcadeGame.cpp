@@ -109,7 +109,32 @@ void FPPArcadeGame::stop() {
     }
 }
 
-void FPPArcadeGame::axis(const std::string &axis, int value) {
+// Synchronously drop this plugin's effect from the model, for when the library
+// is about to go away and a ClearRunningEffect would never get to run. Only an
+// effect this plugin created is removed - the model may be running someone
+// else's - and the model is disabled afterwards so the last game frame is not
+// left lit.
+void FPPArcadeGame::clearEffect() {
+    PixelOverlayModel *m = PixelOverlayManager::INSTANCE.getModel(modelName);
+    if (m == nullptr) {
+        return;
+    }
+    bool cleared = false;
+    {
+        std::unique_lock<std::recursive_mutex> l(m->getRunningEffectMutex());
+        RunningEffect *e = m->getRunningEffect();
+        if (dynamic_cast<FPPArcadeGameEffect *>(e) || dynamic_cast<ClearRunningEffect *>(e)) {
+            m->clearRunningEffect();
+            cleared = true;
+        }
+    }
+    // Outside effectLock: setState() can wait on the output thread.
+    if (cleared) {
+        m->setState(PixelOverlayState(PixelOverlayState::PixelState::Disabled));
+    }
+}
+
+void FPPArcadeGame::axis(const std::string &axis, int value, const std::string &joystickName) {
     std::string btn = "";
     if (axis == AXIS[2]) { // DOWN->UP
         if (value == 0 && lastValues[0] < 0) {
@@ -150,6 +175,9 @@ void FPPArcadeGame::axis(const std::string &axis, int value) {
     }
     if (btn != "") {
         cheatInput(btn);   // directions only, so it never finishes the code here
+        if (joystickName != "" && wantsJoystickName()) {
+            btn += "|" + joystickName;
+        }
         button(btn);
     }
 }
@@ -1059,7 +1087,7 @@ static bool demoTakeover(std::list<FPPArcadeGame *> &games, const std::string &p
     return true;
 }
 
-void arcadeAxis(std::list<FPPArcadeGame *> &games, const std::string &axis, int value) {
+void arcadeAxis(std::list<FPPArcadeGame *> &games, const std::string &axis, int value, const std::string &joystickName) {
     if (games.empty()) {
         return;
     }
@@ -1067,7 +1095,7 @@ void arcadeAxis(std::list<FPPArcadeGame *> &games, const std::string &axis, int 
         return;   // the axis stays where the game last saw it, so its return to centre does nothing
     }
     ArcadeDemo::noteInput(games.front()->getModelName());
-    games.front()->axis(axis, value);
+    games.front()->axis(axis, value, joystickName);
 }
 
 void arcadeButton(std::list<FPPArcadeGame *> &games, const std::string &button) {

@@ -28,6 +28,7 @@ extern "C" {
 #include <array>
 #include <vector>
 #include <algorithm>
+#include <iterator>
 #include <sys/stat.h>
 #include <cctype>
 #include <cmath>
@@ -280,7 +281,21 @@ public:
             ArcadeHours::tick(games);
             ArcadeDemo::tick(games);
         });
-        
+
+        // Same for the controller mappings saved by the Joysticks page, so a
+        // newly mapped button works as soon as the page is saved.
+        std::function<void()> reloadJoysticks = [this]() {
+            LogInfo(VB_PLUGIN, "Arcade: joystick mappings changed, reloading\n");
+            loadJoystickMappings();
+        };
+        FileMonitor::INSTANCE.AddFile(name, FPP_DIR_CONFIG("/joysticks.json"), reloadJoysticks);
+        loadJoystickMappings();
+    }
+    // Rebuild the button/axis -> command map from joysticks.json. Runs from
+    // the constructor and then from FileMonitor's main-loop timer, which is
+    // also the thread processEvent() runs on, so the map needs no lock.
+    void loadJoystickMappings() {
+        events.clear();
         if (FileExists(FPP_DIR_CONFIG("/joysticks.json"))) {
             Json::Value root;
             if (LoadJsonFromFile(FPP_DIR_CONFIG("/joysticks.json"), root)) {
@@ -303,11 +318,8 @@ public:
             }
         }
     }
-    // Give back everything outside this library that points into it. Nothing
-    // here is asynchronous, so no readiness predicate is needed.
-    // Rebuild the game list from what is on disk now. Runs on the main loop,
-    // which is also where the games are stepped and where a button event
-    // reaches them, so nothing can be part way through one.
+    // Rebuild the game list from what is on disk now. Runs from the
+    // constructor and then on the main loop.
     void loadGames() {
         std::lock_guard<std::recursive_mutex> l(gamesLock);
         for (auto &a : games) {
@@ -356,6 +368,9 @@ public:
                         if (g != nullptr) {
                             games[model].push_back(g);
                             g->setIdx((int)games[model].size());
+                        } else {
+                            LogWarn(VB_PLUGIN, "Arcade: unknown game '%s' in row %d, skipping\n",
+                                    root["games"][x]["game"].asString().c_str(), x + 1);
                         }
                     }
                 }
@@ -363,8 +378,11 @@ public:
         }
     }
 
+    // Give back everything outside this library that points into it. Nothing
+    // here is asynchronous, so no readiness predicate is needed.
     virtual std::function<bool()> shutdown() override {
         FileMonitor::INSTANCE.RemoveFile(name, FPP_DIR_CONFIG("/plugin.fpp-arcade.json"));
+        FileMonitor::INSTANCE.RemoveFile(name, FPP_DIR_CONFIG("/joysticks.json"));
         ArcadeSound::shutdown();   // its mixer thread runs code in this library
         ArcadePedestals::shutdown();   // after the listener that calls it; drops the runner, which points here
         Timers::INSTANCE.stopPeriodicTimer("ArcadeDemo");
@@ -373,6 +391,11 @@ public:
         for (auto &a : games) {
             for (auto &g : a.second) {
                 g->release();
+                // The overlay models own the running effect objects, whose
+                // vtables live in this library. FPP is about to dlclose() us
+                // while its overlay thread keeps calling update() on them,
+                // so clear ours here, before that can happen.
+                g->clearEffect();
             }
         }
 #ifdef USE_SDL_CONTROLLERS
@@ -424,6 +447,7 @@ public:
         Timers::INSTANCE.stopPeriodicTimer("ArcadeJoystickWatch");
 #endif
         resetArcadeState();
+        std::lock_guard<std::recursive_mutex> l(gamesLock);
         for (auto & a : games) {
             for (auto &g : a.second) {
                 delete g;
@@ -449,22 +473,28 @@ public:
             ArcadeHours::takesInput(games[model], true);   // its closed message, once closed
             return std::make_unique<Command::Result>("FPP Arcade is closed on " + model);
         }
-        if (games[model].front()->isRunning()) {
-            games[model].front()->stop();
+        auto &candidates = games[model];
+        auto target = std::find_if(candidates.begin(), candidates.end(), [idx](FPPArcadeGame *g) {
+            return g->getIdx() == idx;
+        });
+        if (target == candidates.end()) {
+            return std::make_unique<Command::ErrorResult>("FPP Arcade Could not find game matching " + args[0] + " for model " + model);
         }
-        for (int x = 0; x < max; x++) {
-            FPPArcadeGame *g = games[model].front();
-            if (g->getIdx() == idx) {
-                if (!g->isRunning()) {
-                    displayGameTitle(g);
-                }
-                return std::make_unique<Command::Result>("FPP Arcade Game " + g->getName() + " Selected");
-            } else {
-                games[model].pop_front();
-                games[model].push_back(g);
-            }
+        FPPArcadeGame *g = *target;
+        const int rotations = std::distance(candidates.begin(), target);
+        // Only stop the current game when actually switching away from it;
+        // re-selecting the game being played leaves it running.
+        if (rotations > 0 && candidates.front()->isRunning()) {
+            candidates.front()->stop();
         }
-        return std::make_unique<Command::ErrorResult>("FPP Arcade Could not find game matching " + args[0] + " for model " + model);
+        for (int i = 0; i < rotations; i++) {
+            candidates.push_back(candidates.front());
+            candidates.pop_front();
+        }
+        if (!g->isRunning()) {
+            displayGameTitle(g);
+        }
+        return std::make_unique<Command::Result>("FPP Arcade Game " + g->getName() + " Selected");
     }
     // FPP Arcade Open and Close: args as the commands list them.
     std::unique_ptr<Command::Result> openArcade(const std::vector<std::string> &args) {
@@ -506,15 +536,17 @@ public:
         const std::string axis = args[0];
         const std::string model = args.size() > 1 ? args[1] : "";
         int value = args.size() > 2 ? std::atoi(args[2].c_str()) : 0;
+        // The joystick it is on, for a game that tells its players' apart (Pong).
+        const std::string joystickName = args.size() > 3 ? args[3] : "";
 
         if (model != "") {
             if (ArcadeHours::takesInput(games[model], value != 0)) {
-                arcadeAxis(games[model], axis, value);
+                arcadeAxis(games[model], axis, value, joystickName);
             }
         } else {
             for (auto &a : games) {
                 if (ArcadeHours::takesInput(a.second, value != 0)) {
-                    arcadeAxis(a.second, axis, value);
+                    arcadeAxis(a.second, axis, value, joystickName);
                 }
             }
         }
@@ -1146,6 +1178,10 @@ public:
         const std::string cmd = val["command"].asString();
         if (cmd == "FPP Arcade Axis") {
             val["args"][2] = std::to_string(value);
+            const size_t colonPos = ev.find(':');
+            if (colonPos != std::string::npos) {
+                val["args"][3] = ev.substr(0, colonPos);
+            }
         }
         if (pedestal > 0) {
             const std::string model = ArcadePedestals::localModel(pedestal);

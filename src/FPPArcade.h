@@ -37,7 +37,8 @@ void arcadeShowTitle(FPPArcadeGame *game);
 // Also the cheat codes, and EXIT on the pause menu.
 void arcadeButton(std::list<FPPArcadeGame *> &games, const std::string &button);
 // A joystick axis for a model's games, to the front one (see FPPArcadeGame::axis).
-void arcadeAxis(std::list<FPPArcadeGame *> &games, const std::string &axis, int value);
+void arcadeAxis(std::list<FPPArcadeGame *> &games, const std::string &axis, int value,
+                const std::string &joystickName = "");
 // The game last played on a model (started from its title), or "".
 void arcadeNotePlayed(const std::string &model, const std::string &game);
 // How many LEDs each way a game pixel is on a model, from a game's Pixel
@@ -68,7 +69,11 @@ public:
     virtual const std::string &getName() = 0;
     
     virtual void button(const std::string &button) {}
-    virtual void axis(const std::string &axis, int value);
+    // joystickName: the joystick the axis is on, when the command gave one.
+    // A game that wantsJoystickName() gets it after the button, as
+    // "Up - Pressed|name"; the others get the button alone.
+    virtual void axis(const std::string &axis, int value, const std::string &joystickName = "");
+    virtual bool wantsJoystickName() { return false; }
     // Watches for the cheat code (see FPPArcade.cpp) and passes it to the
     // running game. True when this press finished the code, so the caller
     // doesn't pass it on as well.
@@ -77,6 +82,9 @@ public:
     
     virtual bool isRunning();
     virtual void stop();
+    // Drops this plugin's effect from the model at once, for shutdown: see
+    // FPPArcadeGame.cpp.
+    void clearEffect();
     // True once, after EXIT was picked on the running game's pause menu.
     bool takeExitRequest();
     // The button that picked EXIT: its release is ignored, or with the game

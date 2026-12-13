@@ -86,6 +86,7 @@ public:
         afterOutput = false;
     }
     std::recursive_mutex &getRunningEffectMutex() { return effectMutex; }
+    void clearRunningEffect() { setRunningEffect(nullptr, 0); }
 
     // ---- the host's side ----
 

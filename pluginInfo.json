@@ -44,8 +44,14 @@
         }
     ],
     "privacy": {
-        "summary": "Runs games on this player's matrices. What it sends stays on your own network: game sound to the arcade controller speakers and to a computer you name, and pedestal controller presses to the other arcade players.",
+        "summary": "Runs games on this player's matrices. What it sends stays on your own network: game sound to the arcade controller speakers and to a computer you name, and pedestal controller presses to the other arcade players. A controller button can be set to send its command to other FPP players you pick.",
         "sends": [
+            {
+                "to": "the FPP players you pick in a controller mapping",
+                "what": "the FPP command you mapped to a controller button or axis",
+                "why": "to run that command on other players in your show",
+                "alwaysOn": false
+            },
             {
                 "to": "the arcade controller speakers on your network",
                 "what": "game sounds, and the volume, name and pedestal number you set for each speaker",
@@ -70,6 +76,6 @@
         "remoteAccess": "lan",
         "systemChanges": [],
         "closedCode": false,
-        "other": "Listens on UDP port 5571 for the speakers and for the other arcade players' pedestal presses. Settings are kept in config/plugin.fpp-arcade.json; best scores, demo recordings and game sounds in plugindata/fpp-arcade. They remain after uninstall."
+        "other": "Reads any USB joystick or gamepad plugged into this device and keeps the last 20 button presses in memory (readable on its Joysticks page and at /api/plugin-apis/arcade/events by anyone who can open FPP's web pages; cleared when fppd restarts). Listens on UDP port 5571 for the speakers and for the other arcade players' pedestal presses. Settings are kept in config/plugin.fpp-arcade.json and config/joysticks.json; best scores, demo recordings and game sounds in plugindata/fpp-arcade. They remain after uninstall."
     }
 }

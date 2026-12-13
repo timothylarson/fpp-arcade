@@ -614,7 +614,10 @@ other over UDP 5571, the speakers' port, twice in case one is lost.
 
 The plugin registers these FPP Commands:
 
-- **FPP Arcade Select Game** — start a game on a given overlay model.
+- **FPP Arcade Select Game** — select a game on an overlay model by number. `Game` is the
+  number shown beside the game on the Arcade Games setup page (each model's games are numbered
+  from 1), and `Target` is the game's overlay model. Its title shows, and the next button
+  press starts it.
 - **FPP Arcade Button** — deliver a button press/release (Up, Down, Left, Right, Fire, Select, Start).
 - **FPP Arcade Axis** — deliver an analog axis position.
 - **FPP Arcade Speaker Volume** — set controller speakers' game volume, and optionally their show-music
@@ -624,6 +627,12 @@ The plugin registers these FPP Commands:
   see *Open and closed* above.
 
 Wire these to GPIO inputs, the joystick page, or any other FPP event source to provide controls.
+
+For example, to give each game its own physical button on a podium, create an
+**FPP Arcade Select Game** command for each button with `Game` set to that game's number
+and `Target` set to its model, then assign each GPIO input to the matching command. A
+button labeled "Break Out" wired to `Game: 3` selects that model's game 3, and shows its
+title; the next button press starts it.
 
 ## Working on the games
 

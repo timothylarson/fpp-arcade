@@ -68,7 +68,7 @@ void findRepo() {
 // Every game, in the order FPP Arcade lists them.
 const char *const GAMES[] = {"Pong", "Snake", "Breakout", "Tetris", "Frogger", "Orb Pop", "Asteroid Orbit",
                              "Maze Chase", "Barrel Climb", "Star Defenders", "Shape Fit", "Stacker", "Flap",
-                             "Light Memory", "Breakout Versus", "Stick Bridge", "Sky Jump", "Reindeer Run",
+                             "Light Memory", "Stick Bridge", "Sky Jump", "Reindeer Run",
                              "Road Race", "Snowball Fight"};
 
 std::string dataDir() {

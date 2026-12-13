@@ -46,12 +46,11 @@ public:
     // Show and Good Game settings.
     // livesPerLevel: the Extra lives each level setting.
     MazeChaseEffect(PixelOverlayModel *m, int lives, int narrowFrom, int livesPerLevel = 2, int showMode = 1,
-                    int goodLevel = 3)
+                    int goodLevel = 3, int pixelScale = 1)
         : FPPArcadeGameEffect(m), rng(std::random_device{}()), narrowLevel(std::max(0, narrowFrom)),
           endShow(showMode), goodGame(goodLevel) {
         int w = 0, h = 0;
-        model->getSize(w, h);
-        canvas.resize(w, h);
+        sizeGame(canvas, pixelScale, 16, 12, w, h);
         startLives = std::clamp(lives, 1, 9);
         perLevel = std::clamp(livesPerLevel, 0, 9);
         newGame();
@@ -484,7 +483,7 @@ private:
                     if (arcadeWantShow(endShow, level >= goodGame, newBest)) {
                         sfxEndShow("mazechase");
                         show.start(model, MazeChaseShow::config(score, level, newBest),
-                                   std::make_unique<MazeChaseShow::Story>());
+                                   std::make_unique<MazeChaseShow::Story>(), canvas.S);
                     } else {
                         sfx("mazechase", "GameOver");
                     }
@@ -860,21 +859,23 @@ private:
     // Lines of text centred on the panel over a black box, so the maze doesn't
     // show through the letters.
     void words(const std::vector<std::string> &lines, int cr, int cg, int cb) {
-        const int n = std::min<int>(lines.size(), std::max(1, (model->getHeight() + 1) / 6));
+        // In game pixels, as the maze is.
+        const int W = canvas.W, H = canvas.H;
+        const int n = std::min<int>(lines.size(), std::max(1, (H + 1) / 6));
         size_t longest = 1;
         for (int k = 0; k < n; ++k) {
             longest = std::max(longest, lines[k].size());
         }
         const int w = (int)longest * 4 + 1, h = n * 6 + 1;
-        const int x0 = std::max(0, (model->getWidth() - w) / 2), y0 = std::max(0, (model->getHeight() - h) / 2);
-        for (int y = y0; y < std::min(model->getHeight(), y0 + h); ++y) {
-            for (int x = x0; x < std::min(model->getWidth(), x0 + w); ++x) {
-                model->setOverlayPixelValue(x, y, 0, 0, 0);
+        const int x0 = std::max(0, (W - w) / 2), y0 = std::max(0, (H - h) / 2);
+        for (int y = y0; y < std::min(H, y0 + h); ++y) {
+            for (int x = x0; x < std::min(W, x0 + w); ++x) {
+                outputPixel(x, y, 0, 0, 0);
             }
         }
         for (int k = 0; k < n; ++k) {
-            outputString(lines[k], centerTextX(lines[k], 1), y0 + 1 + k * 6, k == 2 ? 255 : cr, k == 2 ? 200 : cg,
-                         k == 2 ? 60 : cb, 1);
+            outputString(lines[k], centerTextX(lines[k]), y0 + 1 + k * 6, k == 2 ? 255 : cr, k == 2 ? 200 : cg,
+                         k == 2 ? 60 : cb);
         }
     }
 
@@ -926,7 +927,7 @@ void FPPMazeChase::button(const std::string &button) {
             m->setState(PixelOverlayState(PixelOverlayState::PixelState::Enabled));
         }
         effect = new MazeChaseEffect(m, findIntOption("Lives", 3), findIntOption("Narrow From", 4), findIntOption("Lives Per Level", 2), endShowOption(),
-                                     goodGameOption(3));
+                                     goodGameOption(3), arcadeGameScale(m, pixelScaleOption()));
         m->setRunningEffect(effect, 25);
     }
     // The starting press also sets the first direction - but not Start, which

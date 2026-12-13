@@ -120,15 +120,13 @@ public:
     // showMode and good: the End Show and Good Game settings; speedPct the
     // Speed setting (100 is normal), rampSecs how long it takes to get to top
     // speed.
-    ReindeerRunEffect(PixelOverlayModel *m, int showMode, int good, int speedPct, int rampSecs)
+    ReindeerRunEffect(PixelOverlayModel *m, int showMode, int good, int speedPct, int rampSecs, int pixelScale = 1)
         : FPPArcadeGameEffect(m), endShow(showMode), goodGame(good), rng(std::random_device{}()) {
-        model->getSize(MW, MH);
-        MW = std::max(20, MW);
-        MH = std::max(12, MH);
+        // MW x MH is the wall in game pixels: the model's LEDs over the Pixel Scaling.
+        sizeGame(wall, pixelScale, 20, 12, MW, MH);
         canZoom = MW >= 40 && MH >= 24;
         W = MW;
         H = MH;
-        wall.resize(MW, MH);
         speedK = std::clamp(speedPct, 25, 300) / 100.0f;
         ramp = (float)std::clamp(rampSecs, 10, 900);
         for (int i = 0; i < std::max(8, W * H / 80); ++i) {
@@ -223,7 +221,7 @@ public:
                 if (showDue) {
                     showDue = false;
                     sfxEndShow("reindeerrun");
-                    show.start(model, std::move(showConfig), std::move(showStory));
+                    show.start(model, std::move(showConfig), std::move(showStory), wall.S);
                     resetFrameTimer();
                     return FRAME_MS;
                 }
@@ -342,7 +340,11 @@ private:
         zoom = canZoom && anyJoined() && !split();
         W = zoom ? MW / 2 : MW;
         H = zoom ? MH / 2 : MH;
-        canvas.resize(W, H);
+        if (zoom) {
+            canvas.resize(W, H);   // drawn small, then copied to the wall at twice the size
+        } else {
+            canvas.resize(wall.PW, wall.PH, wall.S);   // straight to the model
+        }
         runX = std::max(2, W / 7);
         worldX += oldRunX - runX;
         for (auto &r : runners) {
@@ -1304,7 +1306,7 @@ void FPPReindeerRun::button(const std::string &button) {
             m->setState(PixelOverlayState(PixelOverlayState::PixelState::Enabled));
         }
         effect = new ReindeerRunEffect(m, endShowOption(), goodGameOption(600), findIntOption("Speed", 100),
-                                       findIntOption("Speed Up", 80));
+                                       findIntOption("Speed Up", 80), arcadeGameScale(m, pixelScaleOption()));
         m->setRunningEffect(effect, 25);
     }
     // Start only brings the game up (both reindeer waiting); any other first

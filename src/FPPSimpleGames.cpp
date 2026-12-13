@@ -44,12 +44,12 @@ RGB hue(float h) {
 class SimpleGameEffect : public FPPArcadeGameEffect {
 public:
     // showMode and good: the End Show and Good Game settings.
-    SimpleGameEffect(PixelOverlayModel *m, int showMode, int good)
+    // pixelScale: LEDs to a game pixel (arcadeGameScale()). W and H are the
+    // game's size, the model's divided by it, and the letters drawn with the
+    // default scale (no PanelTransform, no scl) are in game pixels too.
+    SimpleGameEffect(PixelOverlayModel *m, int showMode, int good, int pixelScale = 1)
         : FPPArcadeGameEffect(m), rng(std::random_device{}()), endShow(showMode), goodGame(good) {
-        model->getSize(W, H);
-        W = std::max(8, W);
-        H = std::max(8, H);
-        canvas.resize(W, H);
+        sizeGame(canvas, pixelScale, 8, 8, W, H);
     }
 
     void button(const std::string &b) override {
@@ -128,7 +128,7 @@ public:
                 if (showDue) {
                     showDue = false;
                     sfxEndShow(folder());
-                    show.start(model, std::move(showConfig), std::move(showStory));
+                    show.start(model, std::move(showConfig), std::move(showStory), canvas.S);
                     resetFrameTimer();
                     return FRAME_MS;
                 }
@@ -234,7 +234,7 @@ private:
 // showMode and good are the End Show and Good Game settings.
 template <typename EFFECT>
 static void startOrForward(const std::string &modelName, const std::string &overlay, const std::string &button,
-                           int showMode, int good) {
+                           int showMode, int good, int scaleSetting = 1) {
     PixelOverlayModel *m = PixelOverlayManager::INSTANCE.getModel(modelName);
     if (m == nullptr) {
         return;
@@ -249,14 +249,14 @@ static void startOrForward(const std::string &modelName, const std::string &over
     } else {
         m->setState(PixelOverlayState(PixelOverlayState::PixelState::Enabled));
     }
-    m->setRunningEffect(new EFFECT(m, showMode, good), 25);
+    m->setRunningEffect(new EFFECT(m, showMode, good, arcadeGameScale(m, scaleSetting)), 25);
 }
 
 // ======================================================================== Stacker
 
 class StackerEffect : public SimpleGameEffect {
 public:
-    StackerEffect(PixelOverlayModel *m, int showMode, int good) : SimpleGameEffect(m, showMode, good) {
+    StackerEffect(PixelOverlayModel *m, int showMode, int good, int pixelScale) : SimpleGameEffect(m, showMode, good, pixelScale) {
         layerH = H >= 20 ? 2 : 1;
         reset();
     }
@@ -645,16 +645,15 @@ private:
         } else {
             // Rows left, small, in each tower's top left corner; alone, the
             // score in the top right too.
-            PanelTransform pt(this);
             for (int i = 0; i < towerCount(); ++i) {
                 const Tower &t = towers[i];
                 if (!t.out) {
-                    outputString(std::to_string(target(i) - (int)t.stack.size()), t.x0, 0, 255, 200, 60, 1);
+                    outputString(std::to_string(target(i) - (int)t.stack.size()), t.x0, 0, 255, 200, 60);
                 }
             }
             if (!race) {
                 const std::string s = std::to_string(towers[0].score);
-                outputString(s, W - (int)s.size() * 4 + 1, 0, 140, 140, 170, 1);
+                outputString(s, W - (int)s.size() * 4 + 1, 0, 140, 140, 170);
             }
         }
     }
@@ -674,14 +673,15 @@ const std::string &FPPStacker::getName() {
     return name;
 }
 void FPPStacker::button(const std::string &button) {
-    startOrForward<StackerEffect>(modelName, findOption("overlay", "Overwrite"), button, endShowOption(), goodGameOption(3));
+    startOrForward<StackerEffect>(modelName, findOption("overlay", "Overwrite"), button, endShowOption(), goodGameOption(3),
+                                  pixelScaleOption());
 }
 
 // ======================================================================== Flap
 
 class FlapEffect : public SimpleGameEffect {
 public:
-    FlapEffect(PixelOverlayModel *m, int showMode, int good) : SimpleGameEffect(m, showMode, good) { reset(); }
+    FlapEffect(PixelOverlayModel *m, int showMode, int good, int pixelScale) : SimpleGameEffect(m, showMode, good, pixelScale) { reset(); }
     const std::string &name() const override {
         static std::string NAME = "Flap";
         return NAME;
@@ -719,6 +719,9 @@ private:
         birds[1].wing = {0.1f, 0.35f, 1.0f};
         passed = 0;
         lastOut = 0;
+        feathers.clear();
+        scroll = 0;
+        drawnAt = clock;
         pipes.clear();
         nextPipe = (float)W;
     }
@@ -770,6 +773,12 @@ private:
         b.deadT = 0;
         lastOut = &b == &birds[0] ? 0 : 1;
         sound("Crash");
+        // A puff of feathers where it hit.
+        for (int k = 0; k < 9; ++k) {
+            const float a = rnd() * 6.2832f, v = 4.0f + rnd() * 9.0f;
+            feathers.push_back({b.x + 0.5f, std::min((float)H - 0.5f, b.y + 0.5f), std::cos(a) * v, std::sin(a) * v - 5.0f, 0.0f,
+                                rnd() < 0.5f ? b.body : b.wing});
+        }
         if (!birds[0].alive && !birds[1].alive) {
             const int top = std::max(birds[0].score, birds[1].score);
             if (birds[0].joined && birds[1].joined) {
@@ -800,6 +809,7 @@ private:
                 b.y = bobY(&b == &birds[0] ? 0 : 1);   // waiting to join
             }
         }
+        scroll += speed() * dt;
         nextPipe -= speed() * dt;
         if (nextPipe <= W) {
             const int gap = std::max(5, std::min(H / 3, 8) - passed / 6);
@@ -864,13 +874,71 @@ private:
         return true;
     }
 
+    // The night behind the game, where there are LEDs to spare for it: stars
+    // that twinkle and drift, a crescent moon, and far hills going by slower
+    // than the pipes. All of it dim, well under the pipes and the birds.
+    void drawNight() {
+        const int S = canvas.S;
+        const int n = std::max(8, W * H / 40);
+        for (int k = 0; k < n; ++k) {
+            // The same stars every frame: their places come from k.
+            const uint32_t h = (uint32_t)k * 2654435761u;
+            const float sx = (float)(h % 9973) / 9973.0f * W, sy = (float)((h >> 12) % 997) / 997.0f * (H - 4);
+            const float x = std::fmod(sx - scroll * 0.04f + W * 64.0f, (float)W);
+            const float tw = 0.5f + 0.5f * std::sin(clock * (1.0f + (h >> 24) / 96.0f) + (float)k);
+            canvas.addLed((int)(x * S), (int)(sy * S), {0.8f, 0.85f, 1.0f}, 0.05f + 0.16f * tw);
+        }
+        const float mx = W * 0.78f, my = std::max(3.0f, H * 0.22f), mr = std::clamp(H / 11.0f, 1.6f, 3.2f);
+        canvas.disc(mx, my, mr, {0.9f, 0.85f, 0.6f}, 0.32f);
+        canvas.disc(mx + mr * 0.45f, my - mr * 0.2f, mr * 0.85f, {0.9f, 0.85f, 0.6f}, -0.30f);   // the bite out of it
+        for (int px = 0; px < W * S; ++px) {
+            const float gx = (float)px / S + scroll * 0.25f;
+            const float top = H - 1.2f - 1.1f * std::sin(gx * 0.21f) - 0.6f * std::sin(gx * 0.53f + 1.0f);
+            for (int py = std::max(0, (int)std::lround(top * S)); py < H * S; ++py) {
+                canvas.addLed(px, py, {0.25f, 0.4f, 0.75f}, 0.07f);
+            }
+        }
+    }
+
     void draw() override {
+        const int S = canvas.S;
+        const float dt = std::clamp(clock - drawnAt, 0.0f, 0.1f);
+        drawnAt = clock;
         for (int yy = 0; yy < H; ++yy) {
             for (int xx = 0; xx < W; ++xx) {
                 canvas.add(xx, yy, {0.1f, 0.2f, 0.6f}, 0.02f * yy / H);   // a little night sky, 2% at most
             }
         }
+        if (S >= 2) {
+            drawNight();
+        }
         for (auto &p : pipes) {
+            if (S >= 2) {
+                // With LEDs to spare: a round pipe, lit from the left, moving
+                // an LED at a time, with a cap at the mouth of the gap that's
+                // wider than the pipe. (What a bird hits is the pipe itself,
+                // as ever, so the cap's overhang is forgiving.)
+                const int lx = (int)std::floor(p.x * S), over = S / 2;
+                for (int i = -over; i < 2 * S + over; ++i) {
+                    const float u = (i + over + 0.5f) / (2 * S + 2 * over) - 0.3f;
+                    const float shade = 0.2f + 0.5f * std::exp(-u * u / 0.06f);
+                    const bool body = i >= 0 && i < 2 * S;
+                    for (int py = 0; py < H * S; ++py) {
+                        const int yy = py / S;
+                        if (yy >= p.gapTop && yy < p.gapTop + p.gap) {
+                            continue;
+                        }
+                        const bool lip = yy == p.gapTop - 1 || yy == p.gapTop + p.gap;
+                        if (!lip && !body) {
+                            continue;
+                        }
+                        // The cap's last row of LEDs, away from the gap, is dark: the line under it.
+                        const bool seam = lip && (yy == p.gapTop - 1 ? py % S == 0 : py % S == S - 1);
+                        canvas.setLed(lx + i, py, {0.1f, 0.85f, 0.2f}, seam ? 0.1f : lip ? std::min(1.0f, shade * 1.7f) : shade);
+                    }
+                }
+                continue;
+            }
             const int px = (int)std::floor(p.x);
             for (int yy = 0; yy < H; ++yy) {
                 if (yy >= p.gapTop && yy < p.gapTop + p.gap) {
@@ -902,28 +970,82 @@ private:
                 continue;
             }
             const int by = std::min(H - 1, (int)b.y);
+            if (S >= 2) {
+                // The bird at twice the detail, six by four over the same
+                // three game pixels (and half of one above and below): an
+                // eye, a beak, a wing that lifts with each flap, its nose up
+                // as it climbs and down as it drops, and moving an LED at a
+                // time rather than a game pixel.
+                static const char *const LEVEL[] = {"..BBB.",
+                                                    ".BBBEK",
+                                                    ".BBBKK",
+                                                    "..BBB."};
+                static const char *const CLIMB[] = {"...BEK",
+                                                    ".BBBKK",
+                                                    "BBBBB.",
+                                                    ".BB..."};
+                static const char *const DROP[] = {".BB...",
+                                                   "BBBBB.",
+                                                   ".BBBEK",
+                                                   "...BKK"};
+                static const char *const WING_UP[] = {"WW.",
+                                                      ".WW"};
+                static const char *const WING_DOWN[] = {"WWW",
+                                                        ".W."};
+                const ArcadeCanvas::Canvas::Ink inks[] = {{'B', b.body}, {'W', b.wing}, {'E', {1.0f, 1.0f, 1.0f}}, {'K', {1.0f, 0.3f, 0.1f}}};
+                const bool inPlay = b.joined && b.alive;
+                const float top = std::min((float)H - 1.5f, b.y - 1.0f);
+                const float left = b.x - 1.0f;
+                const auto &pose = !inPlay ? LEVEL : b.vy < -3.0f ? CLIMB : b.vy > 9.0f ? DROP : LEVEL;
+                canvas.art(left, top, pose, 0.5f, inks);
+                // Waiting to fly, the wing beats by itself.
+                const bool up = inPlay ? b.flapT > 0 : std::fmod(clock + i * 0.17f, 0.36f) < 0.18f;
+                if (up) {
+                    canvas.art(left, top, WING_UP, 0.5f, inks);
+                } else {
+                    canvas.art(left, top + 1.0f, WING_DOWN, 0.5f, inks);
+                }
+                continue;
+            }
             canvas.add(b.x, by, b.body, 1.0f);
             canvas.add(b.x - 1, by + (b.flapT > 0 ? -1 : 0), b.wing, 0.8f);   // the wing
             canvas.add(b.x + 1, by, {1.0f, 0.3f, 0.1f}, 0.5f);                 // the beak
         }
+        // Feathers from a crash: out, then drifting down, fading.
+        for (auto &f : feathers) {
+            f.t += dt;
+            f.vx *= 1.0f - 2.5f * dt;
+            f.vy = f.vy * (1.0f - 2.5f * dt) + 14.0f * dt;
+            f.x += f.vx * dt;
+            f.y += f.vy * dt;
+            canvas.addLed((int)(f.x * S), (int)(f.y * S), f.c, std::max(0.0f, 1.0f - f.t / 0.9f));
+        }
+        feathers.erase(std::remove_if(feathers.begin(), feathers.end(), [](const Feather &f) { return f.t > 0.9f; }), feathers.end());
     }
 
     void drawText() override {
-        PanelTransform pt(this);
+        // In game pixels (the default scale), so they grow with the game.
         if (!flying()) {
-            outputString("FLAP", centerTextX("FLAP", 1), 2, 255, 220, 60, 1);
+            outputString("FLAP", centerTextX("FLAP"), 2, 255, 220, 60);
             return;
         }
         // Each bird's score in its colour: yellow top right, blue top left.
         if (birds[0].joined) {
             const std::string s = std::to_string(birds[0].score);
-            outputString(s, W - (int)s.size() * 4, 1, 200, 170, 40, 1);
+            outputString(s, W - (int)s.size() * 4, 1, 200, 170, 40);
         }
         if (birds[1].joined) {
-            outputString(std::to_string(birds[1].score), 1, 1, 70, 150, 220, 1);
+            outputString(std::to_string(birds[1].score), 1, 1, 70, 150, 220);
         }
     }
 
+    struct Feather {
+        float x, y, vx, vy, t;
+        ArcadeCanvas::RGB c;
+    };
+    std::vector<Feather> feathers;
+    float scroll = 0;     // how far the pipes have come, for the sky and hills behind them
+    float drawnAt = 0;    // the clock at the last draw()
     Bird birds[2];
     int lastOut = 0;  // the bird that crashed last
     int passed = 0;   // pipes gone by, for how fast and tight they get
@@ -936,14 +1058,15 @@ const std::string &FPPFlap::getName() {
     return name;
 }
 void FPPFlap::button(const std::string &button) {
-    startOrForward<FlapEffect>(modelName, findOption("overlay", "Overwrite"), button, endShowOption(), goodGameOption(15));
+    startOrForward<FlapEffect>(modelName, findOption("overlay", "Overwrite"), button, endShowOption(), goodGameOption(15),
+                               pixelScaleOption());
 }
 
 // ======================================================================== Light Memory
 
 class LightMemoryEffect : public SimpleGameEffect {
 public:
-    LightMemoryEffect(PixelOverlayModel *m, int showMode, int good) : SimpleGameEffect(m, showMode, good) {
+    LightMemoryEffect(PixelOverlayModel *m, int showMode, int good, int pixelScale) : SimpleGameEffect(m, showMode, good, pixelScale) {
         // Which triangle each LED belongs to: up, right, down, left - or none,
         // on the dark lines between them.
         region.assign(W * H, -1);
@@ -1111,5 +1234,6 @@ const std::string &FPPLightMemory::getName() {
 }
 void FPPLightMemory::button(const std::string &button) {
     startOrForward<LightMemoryEffect>(modelName, findOption("overlay", "Overwrite"), button, endShowOption(),
-                                      goodGameOption(10));
+                                      goodGameOption(10),
+                                      pixelScaleOption());
 }

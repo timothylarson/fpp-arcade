@@ -24,7 +24,6 @@ the games.
 | **Stacker** | The directions, or A, B or Fire, drop the sliding row; the other control at the start of a level makes it a race. |
 | **Flap** | Up flaps the yellow bird; A or B a second, blue one, for two players. |
 | **Light Memory** | The four directional "Pressed" events. |
-| **Breakout Versus** | Two players: Left/Right and Up for the bottom paddle; B and A (held) for the top one. |
 | **Stick Bridge** | Hold any direction, or A/B, to grow the stick; let go to drop it. The other control before the first drop splits the wall for two. |
 | **Sky Jump** | Left/Right held and released (steer), Up (launch); or B and A held (steer left/right), either launches. The other control before launch starts a race. |
 | **Reindeer Run** | Up jumps (hold for higher), Down ducks; A and B do the same for a second reindeer in its own lane. |
@@ -85,27 +84,13 @@ choose, and Start, A or B picks. EXIT ends the game as GAME OVER would, without 
 
 ### Two players
 
-Pong, Flap, the Snake duel, the Stacker race and Breakout Versus take a second player on the same controller,
+Pong, Flap, the Snake duel and the Stacker race take a second player on the same controller,
 one on the directions and one on A and B, without choosing anything first: the second player
 just presses their control. In the **Snake duel** a blue snake joins in a clear corner; B turns
 it left and A right (two buttons can't give four directions, but they can steer, like light
 cycles). Both eat and grow, and the first to hit a wall, itself or the other snake loses - head
 on is a tie. Their end shows name the winner and show both scores; the better one counts as a
 best.
-
-**Breakout Versus** is its own game, as in one-player Breakout A and B already launch and fire,
-so they can't also mean "join". A wall of bricks runs across the middle, with a paddle on the
-bottom row (Left/Right, and Up to launch or fire) and one on the top row (B left, A right; its
-ball launches by itself and its laser fires by itself, as it has no button left over). Each
-player has a ball in their colour, yellow and blue. A ball that gets past a paddle scores for the
-other player, whoever's ball it was; bricks are in the way and break when hit, and sometimes
-drop a capsule toward whoever broke them: blue for a wider paddle, red for a laser - as in
-Arkanoid one at a time for each player, never the power they already have, and catching one
-ends the other. Balls leave a paddle at an angle, never straight; *Paddle speed* (1.5) sets how
-fast both paddles move, and every tap moves one at least an LED. A new wall
-goes up when one is gone, the balls quicken a little with every goal, and the first to *Goals
-to win* (5) wins. Its end show (after a win by Good Game goals, 3) has the winner's paddle smash
-a rainbow ball through the wall.
 
 ### Lives
 
@@ -156,10 +141,24 @@ Install from **Content Setup → Plugins** in the FPP web UI, then restart FPPD.
 Select (or *FPP Arcade Select Game*) shows a game's title. Over the next few seconds the title
 gives way to **PRESS START** and **SELECT: NEXT**, then to the game's controls in a few words
 (ARROWS: MOVE, UP OR A: TURN...), then the title again. On a wall too narrow for the controls,
-the title stays. Start plays it; Select moves on to the next game, and Select with Start held
+the title stays, and a title too wide for the model even a word to a line goes by right to left.
+On a model of 120 by 50 or more these pages, GAME OVER and the scores are in letters two (or
+three...) times the size. Start plays it; Select moves on to the next game, and Select with Start held
 down goes back one (again for each Select while Start stays down). A title nobody starts or
 changes clears after 10 seconds, giving the model back to the sequence or the Kinect picture (or
 Orb Pop's ambient mode, below); the first Select after that shows the same game again.
+
+### Model sizes
+
+The games fit themselves to the model: they're made on a wall 60 LEDs by 25 and checked from
+16 by 16 up to 192 by 96, wide and tall. About 30 by 16 is the least that plays well; under that
+there's little room for anything but Tetris, Snake, Pong and Breakout. Things in the games are
+drawn an LED to a pixel, so on a big panel they're small: Tetris, Pong, Snake and Frogger have
+*Pixel scaling* to make everything bigger. The newer games (all but Orb Pop and Shape Fit) have
+one that looks after itself: left at 0 it picks a scale from the model - 2 on a 128 by 64 panel,
+3 on 192 by 96 - so the game, its score and its end show are as they are on a wall of about 60 by
+25, each game pixel that many LEDs each way. Flap also uses the extra LEDs to draw the bird and
+the pipes in finer detail.
 
 ## Demos
 
@@ -183,6 +182,47 @@ Orb Pop set to *Start Automatically* stays on the model between players, so it c
 sequence while it waits with nobody in view: a demo takes over from it, and Orb Pop comes back
 when the demo ends. A round of Orb Pop is play, like a button, so the idle time starts again
 when its last round is over.
+
+## Open and closed: the arcade on a schedule
+
+Two FPP commands set the arcade's hours, so they go in FPP's Scheduler like a playlist does (a row
+of type *Command*), or in a playlist, on the player with the wall:
+
+- **FPP Arcade Open** — *Model* (blank: every model with games).
+- **FPP Arcade Close** — *Model*; *Message* (THANKS FOR PLAYING!); *Show the message for* (5
+  minutes); *Let a game being played finish* (2 minutes, 0 stops it at once); and what *a button
+  shows, once closed* (GAMES CLOSED).
+
+Close lets a game being played go on until it ends or its minutes are up, and starts nothing new:
+a title, a demo, or Orb Pop waiting for people stops at once. Then the message is on the wall,
+over black, in the end shows' theme colours with snow falling round it, until the command's
+minutes after the close are up - through the post show, say. After that the wall is the show's:
+no games, no demos, and Orb Pop doesn't start itself; a button only brings up GAMES CLOSED for
+four seconds. Open puts everything back, and takes the message down if it's still up. Where
+models overlap (the wall and its Left and Right halves) the message goes on the largest one.
+
+The state is kept in `media/plugindata/fpp-arcade/hours.json`, so it stays closed, or open,
+through a restart. With neither command ever run, the arcade is open.
+
+A scheduled command runs once, at its row's start time, and a player that's switched off then
+misses it. So give the Open row a *Repeat* (every 15 minutes, say) with the closing time as its
+end time: it then opens within that long of being switched on. Opening what's open, and closing
+what's closed, change nothing, so a repeating row does no harm. For example:
+
+| Row | Start | End | Repeat |
+|---|---|---|---|
+| FPP Arcade Open | 5:00 PM | 9:00 PM | 15 Min. |
+| FPP Arcade Close (5 minutes of THANKS FOR PLAYING!) | 9:00 PM | | None |
+
+FPP runs Command rows on a player in Remote mode too (it's playlists it leaves to the main
+player). From another player - the one running the show, without this plugin - schedule its *URL*
+command instead, or put one in the post show's playlist:
+`http://<wall's player>/api/command/FPP Arcade Close` (the arguments follow as more `/`-separated
+parts, or POST them to `api/command` as `{"command": "FPP Arcade Close", "args": [...]}`).
+
+The Arcade Games page shows each model's state under *Open and closed*, with Open and Close
+buttons; `api/plugin-apis/arcade/hours` gives the same. The Kinect plugin has **FPP Kinect On**
+and **FPP Kinect Off** to schedule beside these.
 
 ## Configuration
 
@@ -494,8 +534,9 @@ It needs the Released events as well as the Pressed ones, which joysticks and
 Games can play sound effects: short WAV clips, mixed together and played on a USB sound card
 plugged into the player, and/or streamed over the network to a computer.
 
-- Turn it on under **Sound** on the Arcade Games page. *Speaker* picks the first USB sound card
-  (it can be plugged in later), or none to stream only; *Volume* sets the level.
+- Turn it on under **Sound** on the Arcade Games page. *Speaker* is the player's first sound
+  card (a USB one can be plugged in later), one of its cards by name - on a player with onboard
+  sound and a USB card, say - or none to stream only; *Volume* sets the level.
 - **Stream to** sends the same sound to a computer, for testing without a speaker on the
   player: the Matrix Viewer for macOS plays it (Settings › Inputs › Game Sound, same port,
   5570 by default). The stream is 10 ms blocks of 44.1 kHz mono 16-bit audio over UDP, sent only
@@ -571,7 +612,7 @@ other over UDP 5571, the speakers' port, twice in case one is lost.
 
 ## Commands
 
-The plugin registers three FPP Commands:
+The plugin registers these FPP Commands:
 
 - **FPP Arcade Select Game** — start a game on a given overlay model.
 - **FPP Arcade Button** — deliver a button press/release (Up, Down, Left, Right, Fire, Select, Start).
@@ -579,6 +620,8 @@ The plugin registers three FPP Commands:
 - **FPP Arcade Speaker Volume** — set controller speakers' game volume, and optionally their show-music
   volume (-1 leaves it), for one speaker by name, every speaker for a model, or All; kept on the
   speaker. For a playlist or schedule: quieter late in the evening, say.
+- **FPP Arcade Open**, **FPP Arcade Close** — the arcade's hours, for the schedule or a playlist;
+  see *Open and closed* above.
 
 Wire these to GPIO inputs, the joystick page, or any other FPP event source to provide controls.
 

@@ -40,6 +40,12 @@ void arcadeButton(std::list<FPPArcadeGame *> &games, const std::string &button);
 void arcadeAxis(std::list<FPPArcadeGame *> &games, const std::string &axis, int value);
 // The game last played on a model (started from its title), or "".
 void arcadeNotePlayed(const std::string &model, const std::string &game);
+// How many LEDs each way a game pixel is on a model, from a game's Pixel
+// Scaling setting: the setting itself, or with 0 (Automatic) as many as leave
+// the game about the 60 x 25 it was made on - 1 on anything under 120 x 50,
+// 2 on a 128 x 64 panel, 3 on 192 x 96. Never so many that the game has
+// fewer than 24 x 12 pixels to play on.
+int arcadeGameScale(PixelOverlayModel *m, int setting);
 std::string arcadeLastPlayed(const std::string &model);
 // The axes FPP Arcade Axis takes: Up -> Down, Left -> Right, Down -> Up, Right -> Left.
 extern std::vector<std::string> AXIS;
@@ -113,6 +119,9 @@ protected:
     // FPPArcadeGameEffect::setPlayfield().
     int playfieldWidthOption()  { return findIntOption("Playfield Width", 0); }
     int playfieldHeightOption() { return findIntOption("Playfield Height", 0); }
+    // Pixel Scaling for the games drawn on an ArcadeCanvas: 0 is Automatic
+    // (see arcadeGameScale()).
+    int pixelScaleOption() { return std::clamp(findIntOption("Pixel Scaling", 0), 0, 20); }
     
     std::string modelName;    
     Json::Value config;
@@ -145,6 +154,29 @@ public:
     // Lines of 3x5 text centred on the panel over a black box, so a busy
     // playfield doesn't show through the letters. Draws as many lines as fit.
     void textBox(const std::vector<std::string> &lines, int r, int g, int b);
+    // The least textBox() makes its letters, where they fit: a game drawn at
+    // a Pixel Scaling sets it to that, so GAME OVER is no smaller than the game.
+    int textScaleMin = 1;
+    // For a game drawn on an ArcadeCanvas: sizes the canvas to the model at
+    // the game's Pixel Scaling (arcadeGameScale()) - less, if that would
+    // leave the game fewer than minW x minH pixels - and gives back the
+    // game's size in W and H. After it, letters drawn with the default scale
+    // (no scl, no PanelTransform) are in game pixels, as the canvas is, and
+    // a letter scale worked out in game pixels is drawn at that times
+    // canvas.S.
+    template <typename CANVAS>
+    void sizeGame(CANVAS &c, int pixelScale, int minW, int minH, int &W, int &H) {
+        int mw = 0, mh = 0;
+        const int s = gameScaleFor(pixelScale, minW, minH, mw, mh);
+        c.resize(mw, mh, s);
+        W = std::max(minW, c.W);
+        H = std::max(minH, c.H);
+        useGameScale(c.W, c.H, s);
+    }
+    // Its two halves: the scale to use and the model's size in LEDs; and
+    // putting the letters in game pixels.
+    int gameScaleFor(int pixelScale, int minW, int minH, int &ledsW, int &ledsH) const;
+    void useGameScale(int gameW, int gameH, int s);
     // Sound effects, by name from sounds/<game>/<name>.wav (see ArcadeSound.h),
     // sent to this model's speakers. A name with no file is silent, so call it
     // for every event worth hearing.

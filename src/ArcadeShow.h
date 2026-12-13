@@ -706,9 +706,10 @@ private:
 // skip() from button().
 class ArcadeShowPlayer {
 public:
-    void start(PixelOverlayModel *m, ShowConfig cfg, std::unique_ptr<ShowStory> story) {
-        canvas.resize(m->getWidth(), m->getHeight());
-        show.start(m->getWidth(), m->getHeight(), std::move(cfg), std::move(story));
+    // scale: the game's Pixel Scaling, so its show is as big as it was.
+    void start(PixelOverlayModel *m, ShowConfig cfg, std::unique_ptr<ShowStory> story, int scale = 1) {
+        canvas.resize(m->getWidth(), m->getHeight(), scale);
+        show.start(canvas.W, canvas.H, std::move(cfg), std::move(story));
         skipping.store(false);
         active.store(true);
     }

@@ -84,12 +84,9 @@ public:
     // narrow wall); turnSecs: the turn timer; maxWind: the strongest the
     // wind gets, 0-10; skill: the computer's, 1-5.
     SnowballFightEffect(PixelOverlayModel *m, int health, int perTeam, int turnSecs, int maxWind, int skill,
-                        int showMode, int good)
+                        int showMode, int good, int pixelScale = 1)
         : FPPArcadeGameEffect(m), endShow(showMode), goodGame(good), rng(std::random_device{}()) {
-        model->getSize(W, H);
-        W = std::max(20, W);
-        H = std::max(16, H);
-        canvas.resize(W, H);
+        sizeGame(canvas, pixelScale, 20, 16, W, H);
         startHealth = std::clamp(health, 1, 9);
         // Three elves need 40 LEDs or so to stand apart; two, 24.
         teamSize = std::clamp(perTeam, 1, W >= 40 ? MAX_TEAM : (W >= 24 ? 2 : 1));
@@ -541,7 +538,7 @@ private:
                 sfxEndShow(SFX);
                 const int cpuSide = !team[0].human ? 0 : (!team[1].human ? 1 : -1);
                 show.start(model, SnowballFightShow::config(winner, team[winner].throws, standing(winner), cpuSide),
-                           std::make_unique<SnowballFightShow::Story>(winner));
+                           std::make_unique<SnowballFightShow::Story>(winner), canvas.S);
             }
             return;
         }
@@ -1391,8 +1388,7 @@ private:
             }
         }
         const int y = std::max(3, (int)top - 13);
-        PanelTransform pt(this);
-        outputString(s, x, y, (int)(c.r * 200), (int)(c.g * 200), (int)(c.b * 200), 1);
+        outputString(s, x, y, (int)(c.r * 200), (int)(c.g * 200), (int)(c.b * 200));
     }
 
     int32_t finish() {
@@ -1464,7 +1460,7 @@ void FPPSnowballFight::button(const std::string &button) {
         }
         effect = new SnowballFightEffect(m, findIntOption("Health", 4), findIntOption("Elves", 3),
                                          findIntOption("Turn Time", 20), findIntOption("Wind", 5),
-                                         findIntOption("Computer Skill", 3), endShowOption(), goodGameOption(2));
+                                         findIntOption("Computer Skill", 3), endShowOption(), goodGameOption(2), arcadeGameScale(m, pixelScaleOption()));
         m->setRunningEffect(effect, FRAME_MS);
         // The press that started it only starts it.
         return;

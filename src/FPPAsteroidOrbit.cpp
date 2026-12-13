@@ -66,12 +66,24 @@ class AsteroidOrbitEffect : public FPPArcadeGameEffect {
 public:
     // extraLifeEvery: the Extra Life setting.
     AsteroidOrbitEffect(PixelOverlayModel *m, int startRocks, int gravityPct, int lives, int extraLifeEvery = 3,
-                        int showMode = 1, int goodSector = 4)
+                        int showMode = 1, int goodSector = 4, int pixelScale = 1)
         : FPPArcadeGameEffect(m), rng(std::random_device{}()), endShow(showMode), goodGame(goodSector) {
         extraEvery = std::max(0, extraLifeEvery);
-        model->getSize(W, H);
-        W = std::max(8, W);
-        H = std::max(8, H);
+        // The game is W x H pixels, each S x S LEDs (the Pixel Scaling), centred on the model.
+        int mw = 0, mh = 0;
+        model->getSize(mw, mh);
+        S = std::max(1, pixelScale);
+        while (S > 1 && (mw / S < 24 || mh / S < 12)) {
+            --S;
+        }
+        OX = std::max(0, (mw - mw / S * S) / 2);
+        OY = std::max(0, (mh - mh / S * S) / 2);
+        if (S > 1) {
+            setPlayfield(mw / S, mh / S, S);
+            textScaleMin = S;
+        }
+        W = std::max(8, mw / S);
+        H = std::max(8, mh / S);
         top = 1;
         PH = H - top;
         R.assign(W * H, 0.0f);
@@ -450,7 +462,7 @@ private:
                 if (arcadeWantShow(endShow, sector >= goodGame, newBest)) {
                     sfxEndShow("asteroidorbit");
                     show.start(model, AsteroidOrbitShow::config(W, score, sector, newBest),
-                               std::make_unique<AsteroidOrbitShow::Story>(sector));
+                               std::make_unique<AsteroidOrbitShow::Story>(sector), S);
                     return;
                 }
                 sfx("asteroidorbit", "GameOver");
@@ -787,9 +799,13 @@ private:
             for (int x = 0; x < W; ++x) {
                 const int i = y * W + x;
                 // Clamped at both ends: the black hole darkens what is behind it.
-                model->setOverlayPixelValue(x, y, std::clamp((int)(R[i] * 255.0f + 0.5f), 0, 255),
-                                            std::clamp((int)(G[i] * 255.0f + 0.5f), 0, 255),
-                                            std::clamp((int)(B[i] * 255.0f + 0.5f), 0, 255));
+                const int r = std::clamp((int)(R[i] * 255.0f + 0.5f), 0, 255), g = std::clamp((int)(G[i] * 255.0f + 0.5f), 0, 255),
+                          b = std::clamp((int)(B[i] * 255.0f + 0.5f), 0, 255);
+                for (int j = 0; j < S; ++j) {
+                    for (int n = 0; n < S; ++n) {
+                        model->setOverlayPixelValue(OX + x * S + n, OY + y * S + j, r, g, b);
+                    }
+                }
             }
         }
         drawWords();
@@ -883,14 +899,15 @@ private:
     void drawWords() {
         if (state == State::Intro && stateT < 1.6f) {
             const std::string num = std::to_string(sector);
-            const int scl = fitTextScale({"SECTOR"}, std::max(1, H / 12));
+            // The letters' size in game pixels, drawn at that many times S LEDs.
+            const int big = fitTextScale({"SECTOR"}, std::max(1, H / 12), W), scl = big * S;
             // In letter rows (outputString scales y too): SECTOR, a gap, the number.
-            const int y0 = std::max(0, (H / scl - 11) / 2);
+            const int y0 = std::max(0, (H / big - 11) / 2);
             outputString("SECTOR", centerTextX("SECTOR", scl), y0, 120, 200, 255, scl);
             outputString(num, centerTextX(num, scl), y0 + 6, 255, 255, 255, scl);
         } else if (state == State::Over && stateT > 1.0f) {
             const std::string s = std::to_string(score);
-            const int scl = fitTextScale({"GAME", "OVER", s}, 1);
+            const int scl = S;   // game pixels
             const int lineH = H >= 17 ? 6 : 5;
             const int y0 = std::max(0, (H - (lineH * 2 + 5)) / 2);
             outputString("GAME", centerTextX("GAME", scl), y0, 255, 255, 255, scl);
@@ -903,6 +920,7 @@ private:
 
     std::mt19937 rng;
     int W = 0, H = 0, top = 1, PH = 0;
+    int S = 1, OX = 0, OY = 0;   // LEDs to a game pixel, and the game's top left LED on the model
     std::vector<float> R, G, B;
     std::vector<Star> stars;
 
@@ -965,7 +983,7 @@ void FPPAsteroidOrbit::button(const std::string &button) {
             m->setState(PixelOverlayState(PixelOverlayState::PixelState::Enabled));
         }
         effect = new AsteroidOrbitEffect(m, findIntOption("Asteroids", 0), findIntOption("Gravity", 100),
-                                         findIntOption("Lives", 3), extraLifeOption(), endShowOption(), goodGameOption(4));
+                                         findIntOption("Lives", 3), extraLifeOption(), endShowOption(), goodGameOption(4), arcadeGameScale(m, pixelScaleOption()));
         m->setRunningEffect(effect, 25);
     }
     // The button that starts the game counts too, so a direction held from

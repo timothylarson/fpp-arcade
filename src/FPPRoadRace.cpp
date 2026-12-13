@@ -94,12 +94,9 @@ uint32_t hash32(int32_t a, uint32_t salt) {
 
 class RoadRaceEffect : public FPPArcadeGameEffect {
 public:
-    RoadRaceEffect(PixelOverlayModel *m, int lives, int showMode, int goodMetres)
+    RoadRaceEffect(PixelOverlayModel *m, int lives, int showMode, int goodMetres, int pixelScale = 1)
         : FPPArcadeGameEffect(m), endShow(showMode), goodGame(goodMetres), rng(std::random_device{}()) {
-        model->getSize(W, H);
-        W = std::max(20, W);
-        H = std::max(10, H);
-        canvas.resize(W, H);
+        sizeGame(canvas, pixelScale, 20, 10, W, H);
         startLives = std::clamp(lives, 1, 9);
         newGame();
     }
@@ -813,11 +810,11 @@ private:
             sfxEndShow("roadrace");
             if (duo) {
                 show.start(model, RoadRaceShow::config2(s0, s1, winner, newBest, best),
-                           std::make_unique<RoadRaceShow::Story>(2, winner));
+                           std::make_unique<RoadRaceShow::Story>(2, winner), canvas.S);
             } else {
                 const int who = roads[0].joined ? 1 : 2;
                 show.start(model, RoadRaceShow::config(score, metres, newBest, best, who),
-                           std::make_unique<RoadRaceShow::Story>(1, who));
+                           std::make_unique<RoadRaceShow::Story>(1, who), canvas.S);
             }
             return;
         }
@@ -1307,26 +1304,29 @@ private:
         }
         const int tw = (int)s.size() * 4 * scl - scl, th = 5 * scl;
         const int x0 = std::max(0, (W - tw) / 2 / scl * scl), y0 = r.top + std::max(0, (r.h - th) / 2);
+        // x0, y0, tw and th are in game pixels; the letters are drawn to the
+        // LED, scl game pixels to a letter pixel.
+        const int S = canvas.S, L = scl * S;
         for (int y = y0 - 1; y <= y0 + th; ++y) {
             for (int x = x0 - 1; x <= x0 + tw; ++x) {
                 if (x >= 0 && y >= 0 && x < W && y < H) {
-                    model->setOverlayPixelValue(x, y, 0, 0, 0);
+                    outputPixel(x, y, 0, 0, 0);
                 }
             }
         }
-        PanelTransform pt(this);
         for (size_t i = 0; i < s.size(); ++i) {
-            if (scl == 1) {
+            // outputLetter() places a letter at a multiple of its own size:
+            // drawn here by hand so it can sit on any row.
+            const int lx = canvas.OX + (x0 + (int)i * 4 * scl) * S, ly = canvas.OY + y0 * S;
+            if (L == 1) {
                 outputLetter(x0 + (int)i * 4, y0, s[i], cr, cg, cb, 1);
-            } else {
-                // outputLetter() places a big letter at x * scl: draw it here
-                // by hand so it can sit on any row.
-                const int lx = x0 + (int)i * 4 * scl, w = arcadeGlyphWidth(s[i], scl);
-                for (int py = 0; py < 5 * scl; ++py) {
-                    for (int pxx = 0; pxx < w; ++pxx) {
-                        if (arcadeGlyphScaled(s[i], pxx, py, scl)) {
-                            model->setOverlayPixelValue(lx + pxx, y0 + py, cr, cg, cb);
-                        }
+                continue;
+            }
+            const int w = arcadeGlyphWidth(s[i], L);
+            for (int py = 0; py < 5 * L; ++py) {
+                for (int pxx = 0; pxx < w; ++pxx) {
+                    if (arcadeGlyphScaled(s[i], pxx, py, L)) {
+                        model->setOverlayPixelValue(lx + pxx, ly + py, cr, cg, cb);
                     }
                 }
             }
@@ -1382,7 +1382,7 @@ void FPPRoadRace::button(const std::string &button) {
         } else {
             m->setState(PixelOverlayState(PixelOverlayState::PixelState::Enabled));
         }
-        effect = new RoadRaceEffect(m, findIntOption("Lives", 3), endShowOption(), goodGameOption(2000));
+        effect = new RoadRaceEffect(m, findIntOption("Lives", 3), endShowOption(), goodGameOption(2000), arcadeGameScale(m, pixelScaleOption()));
         m->setRunningEffect(effect, 25);
     }
     // The press that starts the game also picks its car (Start just starts it,

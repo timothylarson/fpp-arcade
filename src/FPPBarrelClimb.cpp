@@ -57,17 +57,14 @@ public:
     // shortFrom: the first level with two-LED people and girders four rows
     // apart (0: never). extraLifeEvery: the Extra Life setting.
     BarrelClimbEffect(PixelOverlayModel *m, int lives, float startEvery, float fastestEvery, float perLevel,
-                      int shortFromLevel = 6, int extraLifeEvery = 3, int showMode = 1, int goodLevel = 3)
+                      int shortFromLevel = 6, int extraLifeEvery = 3, int showMode = 1, int goodLevel = 3, int pixelScale = 1)
         : FPPArcadeGameEffect(m), rng(std::random_device{}()), endShow(showMode), goodGame(goodLevel) {
         shortFrom = std::max(0, shortFromLevel);
         extraEvery = std::max(0, extraLifeEvery);
         sooner = std::clamp(perLevel, 0.0f, 10.0f);
         fastest = std::clamp(fastestEvery, 0.8f, 20.0f);
         slowest = std::clamp(startEvery, fastest, 30.0f);
-        model->getSize(W, H);
-        W = std::max(16, W);
-        H = std::max(14, H);
-        canvas.resize(W, H);
+        sizeGame(canvas, pixelScale, 16, 14, W, H);
         startLives = std::clamp(lives, 1, 9);
         newGame();
     }
@@ -368,7 +365,7 @@ private:
                     if (arcadeWantShow(endShow, level >= goodGame, newBest)) {
                         sfxEndShow("barrelclimb");
                         show.start(model, BarrelClimbShow::config(score, level, newBest),
-                                   std::make_unique<BarrelClimbShow::Story>());
+                                   std::make_unique<BarrelClimbShow::Story>(), canvas.S);
                     } else {
                         sound("GameOver");
                     }
@@ -799,7 +796,7 @@ void FPPBarrelClimb::button(const std::string &button) {
         try { fastestEvery = std::stof(findOption("Fastest Barrels", "3.2")); } catch (...) {}
         try { perLevel = std::stof(findOption("Barrels Sooner", "0.6")); } catch (...) {}
         effect = new BarrelClimbEffect(m, findIntOption("Lives", 3), every, fastestEvery, perLevel,
-                                       findIntOption("Short From", 6), extraLifeOption(), endShowOption(), goodGameOption(3));
+                                       findIntOption("Short From", 6), extraLifeOption(), endShowOption(), goodGameOption(3), arcadeGameScale(m, pixelScaleOption()));
         m->setRunningEffect(effect, 25);
     }
     // The starting press counts (a held direction walks straight away) -

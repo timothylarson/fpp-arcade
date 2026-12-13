@@ -51,7 +51,6 @@ extern "C" {
 #include "FPPPong.h"
 #include "FPPSnake.h"
 #include "FPPBreakout.h"
-#include "FPPBreakoutVersus.h"
 #include "FPPStickBridge.h"
 #include "FPPSkyJump.h"
 #include "FPPReindeerRun.h"
@@ -68,6 +67,7 @@ extern "C" {
 #include "ArcadeSound.h"
 #include "ArcadeDemo.h"
 #include "ArcadePedestals.h"
+#include "ArcadeHours.h"
 
 static std::vector<std::string> BUTTONS({
     "Up - Pressed", "Up - Released",
@@ -206,6 +206,37 @@ public:
     }
 };
 
+// The arcade's hours (ArcadeHours.h), for FPP's schedule or a playlist: Close
+// lets a game being played finish, puts a message up for a while, and then
+// leaves the model to the show until Open. Target blank: every model.
+class FPPArcadeOpenCommand : public Command {
+public:
+    FPPArcadeOpenCommand(FPPArcadePlugin *p) : Command("FPP Arcade Open"), plugin(p) {
+        args.push_back(CommandArg("Target", "string", "Model (blank: all)").setContentListUrl("api/models?simple=true", true));
+    }
+
+    virtual std::unique_ptr<Command::Result> run(const std::vector<std::string> &args) override;
+    FPPArcadePlugin *plugin;
+};
+
+class FPPArcadeCloseCommand : public Command {
+public:
+    FPPArcadeCloseCommand(FPPArcadePlugin *p) : Command("FPP Arcade Close"), plugin(p) {
+        const ArcadeHours::CloseOptions def;
+        args.push_back(CommandArg("Target", "string", "Model (blank: all)").setContentListUrl("api/models?simple=true", true));
+        args.push_back(CommandArg("Message", "string", "Message (blank: none)", true).setDefaultValue(def.message));
+        args.push_back(CommandArg("Minutes", "int", "Show the message for (minutes)", true)
+                           .setDefaultValue(std::to_string(def.thanksMinutes)).setRange(0, 1440));
+        args.push_back(CommandArg("Finish", "int", "Let a game being played finish (minutes, 0: stop it)", true)
+                           .setDefaultValue(std::to_string(def.finishMinutes)).setRange(0, 120));
+        args.push_back(CommandArg("Closed", "string", "A button shows, once closed (blank: nothing)", true)
+                           .setDefaultValue(def.closedMessage));
+    }
+
+    virtual std::unique_ptr<Command::Result> run(const std::vector<std::string> &args) override;
+    FPPArcadePlugin *plugin;
+};
+
 //default behavior will map the axis directions to button presses
 
 class FPPArcadePlugin : public FPPPlugins::Plugin, public FPPPlugins::APIProviderPlugin,
@@ -227,6 +258,7 @@ public:
         };
         FileMonitor::INSTANCE.AddFile(name, FPP_DIR_CONFIG("/plugin.fpp-arcade.json"), reload);
 
+        ArcadeHours::load();
         loadGames();
         // Input another player sent for one of this player's pedestals: its controller joined
         // that player's receiver (ArcadePedestals.h).
@@ -245,6 +277,7 @@ public:
         // Demos (ArcadeDemo.h): record what's played, and play them on idle models.
         Timers::INSTANCE.addPeriodicTimer("ArcadeDemo", 40, [this]() {
             std::lock_guard<std::recursive_mutex> l(gamesLock);
+            ArcadeHours::tick(games);
             ArcadeDemo::tick(games);
         });
         
@@ -412,6 +445,10 @@ public:
         if (max == 0) {
             return std::make_unique<Command::ErrorResult>("FPP Arcade No games configured for model " + model);
         }
+        if (!ArcadeHours::isOpen(model)) {
+            ArcadeHours::takesInput(games[model], true);   // its closed message, once closed
+            return std::make_unique<Command::Result>("FPP Arcade is closed on " + model);
+        }
         if (games[model].front()->isRunning()) {
             games[model].front()->stop();
         }
@@ -429,6 +466,41 @@ public:
         }
         return std::make_unique<Command::ErrorResult>("FPP Arcade Could not find game matching " + args[0] + " for model " + model);
     }
+    // FPP Arcade Open and Close: args as the commands list them.
+    std::unique_ptr<Command::Result> openArcade(const std::vector<std::string> &args) {
+        const std::string model = args.size() > 0 ? args[0] : "";
+        std::lock_guard<std::recursive_mutex> l(gamesLock);
+        if (!model.empty() && games[model].empty()) {
+            return std::make_unique<Command::ErrorResult>("FPP Arcade No games configured for model " + model);
+        }
+        ArcadeHours::open(model);
+        return std::make_unique<Command::Result>("FPP Arcade open");
+    }
+    std::unique_ptr<Command::Result> closeArcade(const std::vector<std::string> &args) {
+        const std::string model = args.size() > 0 ? args[0] : "";
+        ArcadeHours::CloseOptions o;
+        auto num = [&](size_t i, int def) {
+            try {
+                return args.size() > i && !args[i].empty() ? std::stoi(args[i]) : def;
+            } catch (...) {
+                return def;
+            }
+        };
+        if (args.size() > 1) {
+            o.message = args[1];
+        }
+        o.thanksMinutes = num(2, o.thanksMinutes);
+        o.finishMinutes = num(3, o.finishMinutes);
+        if (args.size() > 4) {
+            o.closedMessage = args[4];
+        }
+        std::lock_guard<std::recursive_mutex> l(gamesLock);
+        if (!model.empty() && games[model].empty()) {
+            return std::make_unique<Command::ErrorResult>("FPP Arcade No games configured for model " + model);
+        }
+        ArcadeHours::close(model, o);
+        return std::make_unique<Command::Result>("FPP Arcade closing");
+    }
     virtual std::unique_ptr<Command::Result> runAxisCommand(const std::vector<std::string> &args) {
         std::lock_guard<std::recursive_mutex> l(gamesLock);
         const std::string axis = args[0];
@@ -436,10 +508,14 @@ public:
         int value = args.size() > 2 ? std::atoi(args[2].c_str()) : 0;
 
         if (model != "") {
-            arcadeAxis(games[model], axis, value);
+            if (ArcadeHours::takesInput(games[model], value != 0)) {
+                arcadeAxis(games[model], axis, value);
+            }
         } else {
             for (auto &a : games) {
-                arcadeAxis(a.second, axis, value);
+                if (ArcadeHours::takesInput(a.second, value != 0)) {
+                    arcadeAxis(a.second, axis, value);
+                }
             }
         }
         return std::make_unique<Command::Result>("FPP Arcade Axis Processed");
@@ -448,13 +524,14 @@ public:
         std::lock_guard<std::recursive_mutex> l(gamesLock);
         const std::string button = args[0];
         const std::string model = args.size() > 1 ? args[1] : "";
+        const bool pressed = button.find(" - Released") == std::string::npos;
         if (model != "") {
-            if (!games[model].empty()) {
+            if (!games[model].empty() && ArcadeHours::takesInput(games[model], pressed)) {
                 handleButton(games[model], button, args);
             }
         } else {
             for (auto &a : games) {
-                if (!a.second.empty()) {
+                if (!a.second.empty() && ArcadeHours::takesInput(a.second, pressed)) {
                     handleButton(a.second, button, args);
                 }
             }
@@ -496,6 +573,22 @@ public:
                 callback(makeStringResponse(v, 200));
             } else if (path == "speakers") {
                 callback(makeStringResponse(ArcadeSound::speakersJson(), 200, "application/json"));
+            } else if (path == "hours") {
+                std::lock_guard<std::recursive_mutex> l(gamesLock);
+                // {"models": {name: {state, since, until, message}}}; see ArcadeHours.h.
+                Json::Value v;
+                v["models"] = Json::Value(Json::objectValue);
+                for (const auto &st : ArcadeHours::status(games)) {
+                    Json::Value e;
+                    e["state"] = st.state;
+                    e["since"] = (Json::Int64)st.since;
+                    e["until"] = (Json::Int64)st.until;
+                    e["message"] = st.message;
+                    v["models"][st.model] = e;
+                }
+                Json::StreamWriterBuilder writer;
+                writer["indentation"] = "";
+                callback(makeStringResponse(Json::writeString(writer, v), 200, "application/json"));
             } else if (path == "pedestals") {
                 callback(makeStringResponse(ArcadePedestals::statusJson(), 200, "application/json"));
             } else if (path == "speakernames") {
@@ -545,6 +638,7 @@ public:
         auto handleArcade7 = handleArcade;
         auto handleArcade8 = handleArcade;
         auto handleArcade9 = handleArcade;
+        auto handleArcade10 = handleArcade;
 
         // Only the plain paths are needed: Apache rewrites
         // api/plugin-apis/arcade/* to localhost:32322/arcade/*, stripping the
@@ -563,6 +657,7 @@ public:
         FPPPlugins::registerPluginApi("/arcade/speakernames", std::move(handleArcade7), {drogon::Get});
         FPPPlugins::registerPluginApi("/arcade/demos", std::move(handleArcade8), {drogon::Get, drogon::Post});
         FPPPlugins::registerPluginApi("/arcade/pedestals", std::move(handleArcade9), {drogon::Get});
+        FPPPlugins::registerPluginApi("/arcade/hours", std::move(handleArcade10), {drogon::Get});
     }
 
     // api/plugin-apis/arcade/demos?model=<model>: that model's last run and
@@ -710,6 +805,7 @@ public:
         FPPPlugins::unregisterPluginApi("/arcade/speakernames");
         FPPPlugins::unregisterPluginApi("/arcade/demos");
         FPPPlugins::unregisterPluginApi("/arcade/pedestals");
+        FPPPlugins::unregisterPluginApi("/arcade/hours");
     }
 
 #ifdef USE_SDL_CONTROLLERS
@@ -961,6 +1057,8 @@ public:
         addOwnedCommand(new FPPArcadeAxisCommand(this));
         addOwnedCommand(new FPPArcadeSelectGameCommand(this));
         addOwnedCommand(new FPPArcadeSpeakerVolumeCommand());
+        addOwnedCommand(new FPPArcadeOpenCommand(this));
+        addOwnedCommand(new FPPArcadeCloseCommand(this));
 
 #ifdef USE_SDL_CONTROLLERS
         SDL_Init(SDL_INIT_AUDIO | SDL_INIT_GAMECONTROLLER | SDL_INIT_EVENTS);
@@ -1239,6 +1337,12 @@ std::unique_ptr<Command::Result> FPPArcadeAxisCommand::run(const std::vector<std
 }
 std::unique_ptr<Command::Result> FPPArcadeSelectGameCommand::run(const std::vector<std::string> &args) {
     return plugin->selectGame(args);
+}
+std::unique_ptr<Command::Result> FPPArcadeOpenCommand::run(const std::vector<std::string> &args) {
+    return plugin->openArcade(args);
+}
+std::unique_ptr<Command::Result> FPPArcadeCloseCommand::run(const std::vector<std::string> &args) {
+    return plugin->closeArcade(args);
 }
 
 // Safe to dlclose() on unload: no threads of its own, no CurlManager requests

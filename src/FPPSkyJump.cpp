@@ -97,14 +97,11 @@ public:
     // lives: falls each climber can take (all but the last are rescued);
     // speedPct scales the whole game's pace; showMode and good are the End
     // Show and Good Game settings.
-    SkyJumpEffect(PixelOverlayModel *m, int lives, int speedPct, int showMode, int good)
+    SkyJumpEffect(PixelOverlayModel *m, int lives, int speedPct, int showMode, int good, int pixelScale = 1)
         : FPPArcadeGameEffect(m), startLives(std::clamp(lives, 1, 9)),
           speed(std::clamp(speedPct, 50, 200) / 100.0f), endShow(showMode), goodGame(good),
           rng(std::random_device{}()) {
-        model->getSize(W, H);
-        W = std::max(16, W);
-        H = std::max(12, H);
-        canvas.resize(W, H);
+        sizeGame(canvas, pixelScale, 16, 12, W, H);
         newGame();
     }
 
@@ -201,7 +198,7 @@ public:
                 if (showDue) {
                     showDue = false;
                     sfxEndShow("skyjump");
-                    show.start(model, std::move(showConfig), std::move(showStory));
+                    show.start(model, std::move(showConfig), std::move(showStory), canvas.S);
                     resetFrameTimer();
                     return FRAME_MS;
                 }
@@ -1234,7 +1231,7 @@ void FPPSkyJump::button(const std::string &button) {
             m->setState(PixelOverlayState(PixelOverlayState::PixelState::Enabled));
         }
         effect = new SkyJumpEffect(m, findIntOption("Lives", 1), findIntOption("Speed", 100), endShowOption(),
-                                   goodGameOption(600));
+                                   goodGameOption(600), arcadeGameScale(m, pixelScaleOption()));
         m->setRunningEffect(effect, 25);
     }
     // The first press is passed on too: it picks the control that plays,

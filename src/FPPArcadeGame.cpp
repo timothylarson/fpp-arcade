@@ -29,7 +29,6 @@
 #include "FPPPong.h"
 #include "FPPSnake.h"
 #include "FPPBreakout.h"
-#include "FPPBreakoutVersus.h"
 #include "FPPStickBridge.h"
 #include "FPPSkyJump.h"
 #include "FPPReindeerRun.h"
@@ -413,6 +412,31 @@ bool arcadeRecordBest(const std::string &model, const std::string &game, int sco
     return true;
 }
 
+int arcadeGameScale(PixelOverlayModel *m, int setting) {
+    int w = 0, h = 0;
+    m->getSize(w, h);
+    int s = setting > 0 ? setting : std::max(1, std::min(w / 60, h / 25));
+    while (s > 1 && (w / s < 24 || h / s < 12)) {
+        --s;
+    }
+    return s;
+}
+
+int FPPArcadeGameEffect::gameScaleFor(int pixelScale, int minW, int minH, int &ledsW, int &ledsH) const {
+    model->getSize(ledsW, ledsH);
+    int s = std::max(1, pixelScale);
+    while (s > 1 && (ledsW / s < minW || ledsH / s < minH)) {
+        --s;
+    }
+    return s;
+}
+void FPPArcadeGameEffect::useGameScale(int gameW, int gameH, int s) {
+    if (s > 1) {
+        setPlayfield(gameW, gameH, s);
+        textScaleMin = s;
+    }
+}
+
 FPPArcadeGameEffect::PanelTransform::PanelTransform(FPPArcadeGameEffect *eff)
     : e(eff), s(eff->scale), ox(eff->offsetX), oy(eff->offsetY), w(eff->pfW), h(eff->pfH) {
     e->scale = 1;
@@ -500,7 +524,11 @@ void FPPArcadeGameEffect::activatePauseSelection() {
 void FPPArcadeGameEffect::drawPauseMenu() {
     static const char *const ITEMS[] = {"RESUME", "RESTART", "EXIT"};   // as in PauseMenuOption
     constexpr int N = 3;
-    const int scl = fitTextScale({ITEMS[0], ITEMS[1], ITEMS[2]}, std::max(1, (int)(model->getHeight() / 16)));
+    // As big as fits: RESTART across, and the three lines with a row between
+    // them (17 rows of letter pixels) down. Sized from the height alone it ran
+    // off the bottom of a 32- or 64-row panel.
+    const int scl = fitTextScale({ITEMS[0], ITEMS[1], ITEMS[2]},
+                                 std::max(1, model->getHeight() / 17));
 
     // Draw semi-transparent overlay (darken current buffer)
     for (int y = 0; y < model->getHeight(); y++) {
@@ -661,7 +689,14 @@ void FPPArcadeGameEffect::sfxStop(const std::string &game) {
 }
 
 void FPPArcadeGameEffect::textBox(const std::vector<std::string> &lines, int r, int g, int b) {
-    const int W = model->getWidth(), H = model->getHeight();
+    // Letters 2, 3... times the size on a model of 120 x 50 or more, as the
+    // titles are (GameTitleEffect::textScale), where they fit.
+    int scl = fitTextScale(lines, std::max(textScaleMin, std::min(model->getWidth() / 60, model->getHeight() / 25)));
+    // And no bigger than shows every line: GAME OVER without the score is worse than small.
+    while (scl > 1 && (int)lines.size() * 6 - 1 > model->getHeight() / scl) {
+        --scl;
+    }
+    const int W = model->getWidth() / scl, H = model->getHeight() / scl;   // in letter pixels
     const int n = std::min<int>((int)lines.size(), std::max(1, (H + 1) / 6));
     size_t longest = 1;
     for (int k = 0; k < n; ++k) {
@@ -669,14 +704,14 @@ void FPPArcadeGameEffect::textBox(const std::vector<std::string> &lines, int r, 
     }
     const int w = (int)longest * 4 + 1, h = n * 6 + 1;
     const int x0 = std::max(0, (W - w) / 2), y0 = std::max(0, (H - h) / 2);
-    for (int y = y0; y < std::min(H, y0 + h); ++y) {
-        for (int x = x0; x < std::min(W, x0 + w); ++x) {
+    for (int y = y0 * scl; y < std::min(model->getHeight(), (y0 + h) * scl); ++y) {
+        for (int x = x0 * scl; x < std::min(model->getWidth(), (x0 + w) * scl); ++x) {
             model->setOverlayPixelValue(x, y, 0, 0, 0);
         }
     }
     PanelTransform pt(this);
     for (int k = 0; k < n; ++k) {
-        outputString(lines[k], centerTextX(lines[k], 1), y0 + 1 + k * 6, r, g, b, 1);
+        outputString(lines[k], centerTextX(lines[k], scl), y0 + 1 + k * 6, r, g, b, scl);
     }
 }
 
@@ -799,16 +834,26 @@ public:
             drawTitle();
         }
         model->flushOverlayBuffer();
-        return 100;
+        return scrolling ? 50 : 100;
     }
 
 private:
+    // How big the title pages' letters are. They were always the small 3x5
+    // ones, which on a panel of 128 x 64 or more are a line of specks from
+    // across the yard: there they're drawn at 2, 3... times the size. 1 on
+    // anything under 120 x 50.
+    int textScale() const {
+        return std::max(1, std::min(model->getWidth() / 60, model->getHeight() / 25));
+    }
+
     void drawTitle() {
-        const int rows = model->getHeight();
+        const int scl = textScale();
+        const int rows = model->getHeight() / scl;
+        const int gridW = std::max(1, model->getWidth() / scl);
         // A title wider than the model goes one word per line, so "ASTEROID
         // ORBIT" still reads on a 30-wide half of the matrix.
         std::vector<std::string> lines;
-        if ((int)title.size() * 4 - 1 > model->getWidth() && title.find(' ') != std::string::npos) {
+        if ((int)title.size() * 4 - 1 > gridW && title.find(' ') != std::string::npos) {
             size_t start = 0;
             while (start <= title.size()) {
                 size_t sp = title.find(' ', start);
@@ -823,18 +868,52 @@ private:
         } else {
             lines.push_back(title);
         }
+        // A word that still doesn't fit can lose a column or two of its gaps
+        // (below), but any more than that - DEFENDERS on a 30-wide half,
+        // BREAKOUT on 16 LEDs - ran the letters into each other. There, and
+        // where the lines are too many for the height, the whole title goes
+        // by on one line instead, right to left.
+        bool scroll = (int)lines.size() * 6 - 1 > rows && (int)title.size() * 4 - 1 > gridW;
+        for (const auto &l : lines) {
+            scroll = scroll || (int)l.size() * 4 - 1 > gridW + 2;
+        }
+        if (scroll) {
+            scrolling = true;
+            const auto shown = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - shownAt).count();
+            const int textW = (int)title.size() * 4 - 1;
+            // Starts with its first letters on, a third of the way in, and comes round again.
+            const int x0 = gridW * 2 / 3 - (int)((shown / 60) % (textW + gridW * 2 / 3 + 2));
+            const int y0 = std::max(0, (rows - 5) / 2);
+            for (size_t k = 0; k < title.size(); ++k) {
+                const int x = x0 + (int)k * 4;
+                if (x >= 0 && x + 3 <= gridW) {
+                    outputLetter(x, y0, title[k], 255, 255, 255, scl);
+                } else if (x > -3 && x < gridW) {
+                    // Part of a letter, at an edge: only the columns on the model.
+                    Letter letter(title[k]);
+                    for (int nx = 0; nx < 3; nx++) {
+                        for (int ny = 0; ny < 5 && x + nx >= 0 && x + nx < gridW; ny++) {
+                            if (letter.get(nx, ny)) {
+                                outputPixel(x + nx, y0 + ny, 255, 255, 255, scl);
+                            }
+                        }
+                    }
+                }
+            }
+            return;
+        }
+        scrolling = false;
         int y = std::max(0, (rows - ((int)lines.size() * 6 - 1)) / 2);
-        const int gridW = std::max(1, model->getWidth());
         for (const auto &l : lines) {
             if ((int)l.size() > 1 && (int)l.size() * 4 - 1 > gridW) {
                 // Still a column or two too wide ("ASTEROID" is 31 on a
                 // 30-wide half): close up some of the gaps rather than lose
                 // the last letter off the edge.
                 for (size_t k = 0; k < l.size(); ++k) {
-                    outputLetter((int)(k * (gridW - 3) / (l.size() - 1)), y, l[k], 255, 255, 255, 1);
+                    outputLetter((int)(k * (gridW - 3) / (l.size() - 1)), y, l[k], 255, 255, 255, scl);
                 }
             } else {
-                outputString(l, centerTextX(l, 1), y, 255, 255, 255, 1);
+                outputString(l, centerTextX(l, scl), y, 255, 255, 255, scl);
             }
             y += 6;
         }
@@ -844,7 +923,8 @@ private:
     // as many words a line as fit ("A OR B:" / "LAUNCH" on a 30-wide half).
     // False, drawing nothing, if it all won't fit.
     bool drawPage(const std::vector<std::string> &page, int r, int g, int b) {
-        const int W = model->getWidth(), H = model->getHeight();
+        const int scl = textScale();
+        const int W = model->getWidth() / scl, H = model->getHeight() / scl;
         std::vector<std::string> lines;
         for (const auto &p : page) {
             if ((int)p.size() * 4 - 1 <= W) {
@@ -881,7 +961,7 @@ private:
         }
         int y = (H - blockH) / 2;
         for (const auto &l : lines) {
-            outputString(l, centerTextX(l, 1), y, r, g, b, 1);
+            outputString(l, centerTextX(l, scl), y, r, g, b, scl);
             y += 6;
         }
         return true;
@@ -899,7 +979,6 @@ private:
         {"Reindeer Run", {"UP: JUMP", "DOWN: DUCK", "A B: 2ND DEER"}},
         {"Road Race", {"UP DOWN: LANE", "RIGHT: FASTER", "A B: 2ND CAR"}},
         {"Snowball Fight", {"LEFT RIGHT: AIM", "HOLD UP: THROW", "A B: GREEN ELF"}},
-        {"Breakout Versus", {"ARROWS: MOVE", "UP: LAUNCH", "A B: TOP PADDLE"}},
         {"Frogger", {"ARROWS: HOP", "A: FASTER", "B: SLOWER"}},
         {"Orb Pop", {"STAND IN VIEW", "TOUCH THE ORBS"}},
         {"Shape Fit", {"FILL THE SHAPE", "WITH YOUR BODY"}},
@@ -916,6 +995,7 @@ private:
     std::string gameName;
     std::chrono::steady_clock::time_point shownAt;
     bool clearing = false;
+    bool scrolling = false;   // the title is going by, so draw it more often
 };
 
 // The last game played on each model, for Orb Pop's "When it was the last
@@ -1121,9 +1201,6 @@ FPPArcadeGame *arcadeCreateGame(Json::Value &config) {
     }
     if (game == "Light Memory") {
         return new FPPLightMemory(config);
-    }
-    if (game == "Breakout Versus") {
-        return new FPPBreakoutVersus(config);
     }
     if (game == "Stick Bridge") {
         return new FPPStickBridge(config);

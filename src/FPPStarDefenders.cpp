@@ -81,14 +81,11 @@ class StarDefendersEffect : public FPPArcadeGameEffect {
 public:
     // extraLifeEvery: the Extra Life setting.
     StarDefendersEffect(PixelOverlayModel *m, int lives, int firstWave, int extraLifeEvery = 3, int showMode = 1,
-                        int goodWave = 5)
+                        int goodWave = 5, int pixelScale = 1)
         : FPPArcadeGameEffect(m), endShow(showMode), goodGame(goodWave), rng(std::random_device{}()) {
         extraEvery = std::max(0, extraLifeEvery);
         startWaveNumber = std::clamp(firstWave, 1, 99);
-        model->getSize(W, H);
-        W = std::max(20, W);
-        H = std::max(16, H);
-        canvas.resize(W, H);
+        sizeGame(canvas, pixelScale, 20, 16, W, H);
         cols = std::clamp((W - 14) / 5, 3, 8);   // leaves room to march
         rows = std::clamp((H - 13) / 3, 2, 5);
         startLives = std::clamp(lives, 1, 9);
@@ -349,7 +346,7 @@ private:
                     if (arcadeWantShow(endShow, wave >= goodGame, newBest)) {
                         sfxEndShow("stardefenders");
                         show.start(model, StarDefendersShow::config(score, wave, newBest, W),
-                                   std::make_unique<StarDefendersShow::Story>());
+                                   std::make_unique<StarDefendersShow::Story>(), canvas.S);
                         return;
                     }
                     sfx("stardefenders", "GameOver");
@@ -893,8 +890,7 @@ private:
             textBox({"GAME", "OVER", std::to_string(score)}, 255, 255, 255);
         } else if (wordT > 0) {
             // What you just caught, low on the left, out of the way of the play.
-            PanelTransform pt(this);
-            outputString(word, 1, H - 13, (int)(wordColour.r * 255), (int)(wordColour.g * 255), (int)(wordColour.b * 255), 1);
+            outputString(word, 1, H - 13, (int)(wordColour.r * 255), (int)(wordColour.g * 255), (int)(wordColour.b * 255));
         }
     }
 
@@ -965,7 +961,7 @@ void FPPStarDefenders::button(const std::string &button) {
             m->setState(PixelOverlayState(PixelOverlayState::PixelState::Enabled));
         }
         effect = new StarDefendersEffect(m, findIntOption("Lives", 3), findIntOption("Start Wave", 1), extraLifeOption(), endShowOption(),
-                                         goodGameOption(5));
+                                         goodGameOption(5), arcadeGameScale(m, pixelScaleOption()));
         m->setRunningEffect(effect, 25);
     }
     if (!starting || button.compare(0, 5, "Start") != 0) {

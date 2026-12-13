@@ -85,8 +85,33 @@
                                         }
                                     ],
                                     "peers": [
-                                        "k8pb-ad.local (10.2.2.164)"
+                                        "fpp-arcade2.local (192.168.1.52)"
                                     ]
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/arcade/hours": {
+            "get": {
+                "summary": "Open and closed",
+                "description": "Each model with games: whether it is open, finishing (closed, a game being played may finish), thanks (closed, showing its message) or closed, since when and until when (Unix seconds; until 0: no end), and its message. Set by the FPP Arcade Open and FPP Arcade Close commands.",
+                "responses": {
+                    "200": {
+                        "description": "Open and closed",
+                        "content": {
+                            "application/json": {
+                                "example": {
+                                    "models": {
+                                        "Matrix-Left": {
+                                            "state": "thanks",
+                                            "since": 1797134400,
+                                            "until": 1797134700,
+                                            "message": "THANKS FOR PLAYING!"
+                                        }
+                                    }
                                 }
                             }
                         }

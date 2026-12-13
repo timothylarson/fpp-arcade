@@ -1,6 +1,7 @@
 #include <fpp-pch.h>
 
 #include "FPPOrbPop.h"
+#include "ArcadeHours.h"
 #include "KinectPeople.h"
 #include "OrbPopShow.h"
 
@@ -885,8 +886,8 @@ const std::string &FPPOrbPop::getName() {
 // the plain Kinect picture stays after any other game.
 void FPPOrbPop::autoStartTick() {
     PixelOverlayModel *m = PixelOverlayManager::INSTANCE.getModel(modelName);
-    if (!m) {
-        return;
+    if (!m || !ArcadeHours::isOpen(modelName)) {
+        return;   // closed (FPP Arcade Close): not until it opens
     }
     {
         std::lock_guard<std::recursive_mutex> l(m->getRunningEffectMutex());

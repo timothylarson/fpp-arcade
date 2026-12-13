@@ -1,6 +1,7 @@
 #include <fpp-pch.h>
 
 #include "ArcadeDemo.h"
+#include "ArcadeHours.h"
 #include "FPPArcade.h"
 #include "ArcadeSound.h"
 
@@ -628,7 +629,7 @@ void schedule(ModelState &st, const std::string &model, PixelOverlayModel *m, st
     if (st.everDemo && now - st.demoEnded < std::chrono::minutes(betweenMinutes)) {
         return;
     }
-    if (!whenAllows(nullptr)) {
+    if (!whenAllows(nullptr) || !ArcadeHours::isOpen(model)) {
         return;
     }
     if (needCtrl && (!st.everController || now - st.controllerSeen > CONTROLLER_FOR)) {
@@ -709,6 +710,10 @@ void noteController(const std::string &model) {
 
 bool allowedNow(const std::string &model, std::string &why) {
     bool ok = whenAllows(&why);
+    if (!ArcadeHours::isOpen(model)) {
+        why += "; the arcade is closed (FPP Arcade Close)";
+        ok = false;
+    }
     if (needCtrl) {
         std::lock_guard<std::recursive_mutex> l(lock);
         auto it = models.find(model);

@@ -95,10 +95,24 @@ Saving applies straight away, without restarting FPP, and stops any game being p
     <div class="hint">Plays each game's sound files from <code>media/plugindata/fpp-arcade/sounds/&lt;game&gt;/</code>
     (the game's name in lower case, no spaces: <code>breakout</code>, <code>mazechase</code>). A game with no files there is silent.</div></td></tr>
 <tr><td>Speaker</td><td><select id="sndDevice">
-        <option value="auto">USB sound card (the first one plugged in)</option>
+        <option value="auto">Automatic (the player's first sound card)</option>
+<?
+// The player's sound cards, by ALSA's own name for each (which stays the same
+// when the card numbers change), so a player with onboard sound and a USB
+// card can say which. /proc/asound/cards: " 1 [Device         ]: USB-Audio - USB Audio Device".
+if (is_readable('/proc/asound/cards')) {
+    foreach (file('/proc/asound/cards') as $line) {
+        if (preg_match('/^\s*\d+\s+\[(\S+)\s*\]:\s*(.*?)\s*$/', $line, $m) && stripos($m[2], 'Dummy') === false) {
+            $what = preg_replace('/^.*? - /', '', $m[2]);
+            echo '        <option value="plughw:CARD=' . htmlspecialchars($m[1]) . ',DEV=0">' . htmlspecialchars($what) . "</option>\n";
+        }
+    }
+}
+?>
         <option value="none">None - stream only</option>
     </select>
-    <div class="hint">A USB sound card can be plugged in at any time; it's picked up within a few seconds.</div></td></tr>
+    <div class="hint">Use a card FPP isn't playing the show's audio on. A USB sound card can be plugged in at any time;
+    it's picked up within a few seconds.</div></td></tr>
 <tr><td>Volume (%)</td><td><input type="number" id="sndVolume" min="0" max="100" step="5"></td></tr>
 <tr><td>Late sounds</td><td>Skip a short sound arriving more than <input type="number" id="sndLate" min="0" max="5000" step="10" style="width: 80px"> ms late
     <div class="hint">For the controller speakers: now and then the Wi-Fi holds a packet up, and a bounce heard after the bounce is
@@ -114,9 +128,12 @@ Saving applies straight away, without restarting FPP, and stops any game being p
     they work wherever this page does; the <b>FPP Arcade Speaker Volume</b> command sets volumes from a playlist or schedule.</div></td></tr>
 </table>
 
-<h3>Pedestals</h3>
+<details id="arcadePedestalsBox">
+<summary>Pedestals</summary>
+<div class="hint">For arcade pedestals built with the controller speakers above, on more than one FPP player. Nothing here
+is needed otherwise.</div>
 <table class="opts" id="arcadePedestals">
-<tr><td>Other players</td><td><input type="text" id="pedPeers" placeholder="k8pb-ad.local, k8pb-ae.local" style="width: 320px">
+<tr><td>Other players</td><td><input type="text" id="pedPeers" placeholder="fpp-arcade2.local, 192.168.1.52" style="width: 320px">
     <div class="hint">The other FPP players with pedestals, by name or address. A pedestal's controller joins whichever
     player's receiver is free, so after a player restarts two can end up on each other's screens. With each pedestal's
     speaker wired to its controller's X pad and given a pedestal number (speaker firmware 1.9, see
@@ -128,6 +145,7 @@ Saving applies straight away, without restarting FPP, and stops any game being p
     It isn't passed to the games.</div></td></tr>
 <tr><td>Now</td><td><div id="pedNow">Looking...</div></td></tr>
 </table>
+</details>
 
 <h3>End shows</h3>
 <table class="opts" id="arcadeShows">
@@ -140,6 +158,24 @@ Saving applies straight away, without restarting FPP, and stops any game being p
     <div class="hint">How every game's end show looks and sounds. By date: Halloween in October, Christmas from 15 November
     to 6 January, Everyday the rest of the year. Controller speakers keep only the theme's end-show music, and fetch the other
     when it changes.</div></td></tr>
+</table>
+
+<h3>Open and closed</h3>
+<table class="opts" id="arcadeHours">
+<tr><td>Now</td><td><div id="hoursNow">Looking...</div>
+    <div style="margin-top: 6px">
+    <input type="button" value="Open" class="buttons" onclick="arcadeHoursRun('FPP Arcade Open', ['']);">
+    <input type="button" value="Close" class="buttons" onclick="if (confirm('Close the arcade on every model now? A game being played gets 2 minutes to finish.')) arcadeHoursRun('FPP Arcade Close', ['', 'THANKS FOR PLAYING!', '5', '2', 'GAMES CLOSED']);">
+    </div>
+    <div class="hint">The arcade's hours are set by two FPP commands, <b>FPP Arcade Open</b> and <b>FPP Arcade Close</b>, so they
+    go in FPP's Scheduler (a row of type Command) or in a playlist, on this player. Close lets a game being played finish
+    (2 minutes unless the command says otherwise), then shows its message (THANKS FOR PLAYING!) for the command's minutes -
+    through the post show, say - and then leaves the wall to the show: no games, demos or Orb Pop until Open, and a button
+    only brings up GAMES CLOSED for a few seconds. It stays closed, or open, through a restart. A command runs once, at
+    its row's start time, and a player that's off then misses it: give the Open row a Repeat (every 15 minutes, say) and
+    the closing time as its end time, and it opens within that long of being switched on. Running Open while open, or
+    Close while closed, changes nothing. The buttons here run the two commands for every model, with their usual
+    settings. The Kinect plugin has <b>FPP Kinect On</b> and <b>FPP Kinect Off</b> to go beside them.</div></td></tr>
 </table>
 
 <h3>Demos</h3>
@@ -160,7 +196,7 @@ Saving applies straight away, without restarting FPP, and stops any game being p
     <div id="demoNow"></div>
     <div class="hint">Keeps the demos off when nobody's out to see them, with the player left on in the day or overnight.
     Set times are this player's clock, and can run past midnight (from 16:30 to 01:00). The show is playing while the FPP
-    player named here - the one that runs the show's playlist, by name or address, such as 10.10.115.100 for FPP-Main;
+    player named here - the one that runs the show's playlist, by name or address, such as 192.168.1.50;
     blank for this player - is playing a playlist or sequence; it's asked every 5 seconds, and if it can't be reached
     there are no demos. A demo playing when the time is up finishes, and no other starts. Playing one from its card below
     works any time.</div></td></tr>
@@ -184,7 +220,8 @@ Saving applies straight away, without restarting FPP, and stops any game being p
     <select id="arcadeAddModel"></select>
     <input type="button" value="Add" class="buttons genericButton" onclick="arcadeAdd();">
 </div>
-<div class="hint">It goes at the end of that model's list. Click Save to keep it.</div>
+<div class="hint">It goes at the end of that model's list. Click Save to keep it.<span id="arcadeKinectHint"> Orb Pop
+and Shape Fit, played by standing in front of a Kinect, are offered here on a player with the FPP Kinect plugin.</span></div>
 </div>
 
 <script>
@@ -198,6 +235,10 @@ arcadeConfig.demos = $.extend({ idle: 5, between: 0, length: 60, when: 'always',
 arcadeConfig.pedestals = $.extend({ peers: '', tapButton: 0 }, arcadeConfig.pedestals || {});
 var arcadeDemoInfo = {};   // by model: {last: {game, seconds}, demos: [{game, seconds}]}
 var ARCADE_NO_DEMO = ['Orb Pop', 'Shape Fit'];
+// The games played in front of a Kinect, offered under Add a game only on a
+// player with the FPP Kinect plugin. One already in the list stays there.
+var ARCADE_KINECT_GAMES = ['Orb Pop', 'Shape Fit'];
+var ARCADE_HAS_KINECT = <?= is_dir(dirname(dirname(__FILE__)) . '/fpp-kinect') ? 'true' : 'false' ?>;
 var arcadeModels = [];
 
 // Every game, what it is, how it's played, and its options. Option names are
@@ -205,6 +246,11 @@ var arcadeModels = [];
 // "Colums" included).
 var PS = { name: 'Pixel Scaling', label: 'Pixel scaling', type: 'number', def: 1, min: 1, max: 20,
            hint: 'Each game cell is this many LEDs square.' };
+// For the games drawn on the shared canvas (ArcadeCanvas.h): 0 picks a scale from the model's size.
+var PSA_HINT = 'How many LEDs each way a game pixel is, for a dense panel. 0 picks one: 1 on a model under 120 x 50, 2 on 128 x 64, 3 on 192 x 96.';
+var PSA = { name: 'Pixel Scaling', label: 'Pixel scaling', type: 'number', def: 0, min: 0, max: 20, hint: PSA_HINT };
+var PSA_FINE = { name: 'Pixel Scaling', label: 'Pixel scaling', type: 'number', def: 0, min: 0, max: 20,
+                 hint: PSA_HINT + ' At 2 or more the game is drawn in finer detail, not just bigger.' };
 var PW = { name: 'Playfield Width', label: 'Playfield width', type: 'number', def: 0, min: 0, max: 500, hint: 'In game cells. 0 fills the model.' };
 var PH = { name: 'Playfield Height', label: 'Playfield height', type: 'number', def: 0, min: 0, max: 500, hint: 'In game cells. 0 fills the model.' };
 var LIVES = { name: 'Lives', label: 'Lives', type: 'number', def: 3, min: 1, max: 9 };
@@ -256,31 +302,25 @@ var ARCADE_GAMES = {
                   { name: 'Credits', label: 'Credits lines', type: 'text', def: 'THANKS FOR PLAYING|MERRY CHRISTMAS',
                     hint: 'Your lines at the end of the rolling credits, separated by |. Letters, numbers and : ! . , - \' only.' }] },
     'Stick Bridge': { about: 'Hold to grow a candy cane up from your gift box, let go to drop it across the gap, and walk over; land it on the red bow for a PERFECT. Two players split the wall.',
-        controls: ['Hold any direction (or A/B) to grow, let go to drop', 'The other control before the first drop: two players'], options: [] },
+        controls: ['Hold any direction (or A/B) to grow, let go to drop', 'The other control before the first drop: two players'], options: [PSA] },
     'Sky Jump': { about: 'Blast off and keep climbing on coins and blasts; a star smashes through clouds, bats and meteors. Fall off the bottom and it\'s over. Two players race side by side on the same course.',
         controls: ['Up launch, Left/Right steer', 'A/B: launch, B left, A right', 'The other control before launch (or just after): a race'],
         options: [{ name: 'Lives', label: 'Lives', type: 'number', def: 1, min: 1, max: 9, hint: 'Falls each climber can take; all but the last blast it back up from the bottom.' },
-                  { name: 'Speed', label: 'Speed (%)', type: 'number', def: 100, min: 50, max: 200, hint: 'The pace of the whole game. Lower is easier to follow on the wall.' }] },
+                  { name: 'Speed', label: 'Speed (%)', type: 'number', def: 100, min: 50, max: 200, hint: 'The pace of the whole game. Lower is easier to follow on the wall.' }, PSA] },
     'Reindeer Run': { about: 'An endless runner on a snowy night: jump the logs, presents, snowmen and creeks, duck the boughs, icicles and owls, and grab candy canes. A second reindeer joins in a lane of its own.',
         controls: ['Up jump (hold: higher), Down duck', 'A/B: a second reindeer (A jump, B duck)'],
         options: [{ name: 'Speed', label: 'Speed (%)', type: 'number', def: 100, min: 25, max: 300, hint: 'Slows or speeds up the whole game, jumps included, so it plays the same with more or less time to react.' },
-                  { name: 'Speed Up', label: 'Seconds to top speed', type: 'number', def: 80, min: 10, max: 900, hint: 'How long the run takes to reach top speed, in six steps.' }] },
+                  { name: 'Speed Up', label: 'Seconds to top speed', type: 'number', def: 80, min: 10, max: 900, hint: 'How long the run takes to reach top speed, in six steps.' }, PSA] },
     'Road Race': { about: 'Drive down a snowy road past the traffic as it speeds up: presents for points, turbo stars, a snowplough and oncoming cars. A second player joins with the other control and the wall splits into two roads.',
         controls: ['Up/Down: change lane (alone, Right faster, Left brake)', 'B/A: the blue car (B up, A down)', 'The other control any time: a second car joins'],
-        options: [LIVES] },
+        options: [LIVES, PSA] },
     'Snowball Fight': { about: 'Two teams of elves on snowy hills over icy water take turns throwing snowballs against the wind, like the artillery games with worms: walk, hop, aim, throw. Every snowball blows a crater in the snow and knocks elves away from the blast - off ledges and into the water. The last team standing wins. Alone, the computer plays green.',
         controls: ['On your turn: Left/Right walk, B hop', 'Up/Down aim, hold A to charge, let go to throw', 'A at the start of the computer\'s turn: play that team'],
         options: [{ name: 'Elves', label: 'Elves a team', type: 'number', def: 3, min: 1, max: 3, hint: 'Two at most on a wall under 40 wide.' },
                   { name: 'Health', label: 'Health each elf', type: 'number', def: 4, min: 1, max: 9, hint: 'A direct hit costs 2, a near miss or a hard landing 1; the water, all of it.' },
                   { name: 'Turn Time', label: 'Turn time (seconds)', type: 'number', def: 20, min: 5, max: 60, hint: 'Seconds to walk, aim and throw before the turn passes.' },
                   { name: 'Wind', label: 'Strongest wind', type: 'number', def: 5, min: 0, max: 10, hint: '0 for no wind; 5 drifts a throw across the wall about 9 LEDs.' },
-                  { name: 'Computer Skill', label: 'Computer skill', type: 'number', def: 3, min: 1, max: 5, hint: 'How well the computer aims when it plays the green elf.' }] },
-    'Breakout Versus': { about: 'Two players, one controller: a paddle at the bottom and one at the top, a wall of bricks between, and a ball each. Get yours past the other paddle; first to Goals wins.',
-        controls: ['Left/Right: bottom paddle', 'Up: launch, or fire its laser', 'B/A: top paddle (its ball and laser go by themselves)'],
-        options: [{ name: 'Goals', label: 'Goals to win', type: 'number', def: 5, min: 1, max: 15 },
-                  { name: 'Ball Speed', label: 'Ball speed', type: 'number', def: 1.0, min: 0.3, max: 3, step: 0.1, hint: '1 is normal; it quickens a little with every goal.' },
-                  { name: 'Paddle Speed', label: 'Paddle speed', type: 'number', def: 1.5, min: 0.3, max: 3, step: 0.05,
-                    hint: 'Both paddles, in the same units as Breakout\'s: 1 is 20 LEDs a second, 1.5 (30) as it has been.' }] },
+                  { name: 'Computer Skill', label: 'Computer skill', type: 'number', def: 3, min: 1, max: 5, hint: 'How well the computer aims when it plays the green elf.' }, PSA] },
     'Frogger': { about: 'Hop across the road and the river.', controls: ['Directions hop', 'A traffic faster', 'B traffic slower'],
         options: [PS, { name: 'Lanes', label: 'Lanes', type: 'number', def: 5, min: 1, max: 20 },
                   { name: 'River Speed', label: 'River speed', type: 'number', def: 1, min: 1, max: 10 },
@@ -313,12 +353,12 @@ var ARCADE_GAMES = {
         controls: ['Directions thrust (hold)', 'A fire', 'B shockwave'],
         options: [{ name: 'Asteroids', label: 'Asteroids at the start', type: 'number', def: 0, min: 0, max: 12, hint: '0 fits the model.' },
                   { name: 'Gravity', label: 'Gravity (%)', type: 'number', def: 100, min: 0, max: 300 }, LIVES,
-                  EXTRA('sectors')] },
+                  EXTRA('sectors'), PSA] },
     'Maze Chase': { about: 'Eat the dots, dodge the ghosts. A new maze every level.', controls: ['Directions turn'],
         options: [LIVES, { name: 'Lives Per Level', label: 'Extra lives each level', type: 'number', def: 2, min: 0, max: 9,
                            hint: 'Lives earned for clearing a level, given as the next one starts (up to 9 in all). 0 for none.' },
                   { name: 'Narrow From', label: 'Narrow maze from level', type: 'number', def: 4, min: 0, max: 99,
-                           hint: 'Levels before this have paths two LEDs wide; from this level on, one LED. 0 keeps them wide.' }] },
+                           hint: 'Levels before this have paths two LEDs wide; from this level on, one LED. 0 keeps them wide.' }, PSA] },
     'Barrel Climb': { about: 'Climb the girders and reach the person at the top while barrels roll down.',
         controls: ['Left/Right walk (hold)', 'Up/Down climb', 'A jump'],
         options: [LIVES, EXTRA('levels'),
@@ -329,15 +369,15 @@ var ARCADE_GAMES = {
                   { name: 'Fastest Barrels', label: 'Fastest (seconds)', type: 'number', def: 3.2, min: 0.8, max: 20, step: 0.1,
                     hint: 'The quickest it ever gets.' },
                   { name: 'Short From', label: 'More girders from level', type: 'number', def: 6, min: 0, max: 99,
-                    hint: 'From this level the climber is two LEDs tall and the girders closer together, so there are more of them to climb (six on a 25-tall wall, from five). 0 keeps three-LED climbers.' }] },
+                    hint: 'From this level the climber is two LEDs tall and the girders closer together, so there are more of them to climb (six on a 25-tall wall, from five). 0 keeps three-LED climbers.' }, PSA] },
     'Star Defenders': { about: 'Hold off the marching aliens from behind the shields. A new formation each wave, armoured aliens from wave 4, divers from wave 3, and capsules to catch for new weapons.',
         controls: ['Left/Right move (hold)', 'A fire', 'B laser'],
         options: [LIVES, EXTRA('waves'), { name: 'Start Wave', label: 'Start at wave', type: 'number', def: 1, min: 1, max: 99,
-                           hint: 'Higher starts harder: later formations, armour and divers.' }] },
+                           hint: 'Higher starts harder: later formations, armour and divers.' }, PSA] },
     'Stacker': { about: 'Drop the sliding row onto the stack; the overhang falls off. Two players race side by side.',
-        controls: ['Directions or A/B drop', 'The other control at a level start: a race'], options: [] },
-    'Flap': { about: 'Flap through the gaps in the pipes, one bird or two.', controls: ['Up: the yellow bird', 'A/B: the blue bird'], options: [] },
-    'Light Memory': { about: 'Repeat the growing sequence of lit triangles.', controls: ['Directions, one per triangle'], options: [] }
+        controls: ['Directions or A/B drop', 'The other control at a level start: a race'], options: [PSA] },
+    'Flap': { about: 'Flap through the gaps in the pipes, one bird or two.', controls: ['Up: the yellow bird', 'A/B: the blue bird'], options: [PSA_FINE] },
+    'Light Memory': { about: 'Repeat the growing sequence of lit triangles.', controls: ['Directions, one per triangle'], options: [PSA] }
 };
 
 // The end show (fireworks, the score, a little story and credits) every game
@@ -348,7 +388,7 @@ var ENDSHOW_GOOD = {
     'Frogger': [4, 'Level reached'], 'Maze Chase': [3, 'Level reached'], 'Asteroid Orbit': [4, 'Sector reached'],
     'Barrel Climb': [3, 'Level reached'], 'Star Defenders': [5, 'Wave reached'], 'Stacker': [3, 'Level reached'],
     'Flap': [15, 'Pipes passed'], 'Light Memory': [10, 'Rounds repeated'], 'Orb Pop': [50, 'Score in a round'],
-    'Shape Fit': [300, 'Total score'], 'Breakout Versus': [3, 'Goals the winner wins by'],
+    'Shape Fit': [300, 'Total score'],
     'Stick Bridge': [10, 'Score (bridges, plus a point per perfect landing)'], 'Sky Jump': [600, 'Score'],
     'Reindeer Run': [600, 'Score'], 'Road Race': [2000, 'Metres driven'],
     'Snowball Fight': [2, 'Elves left standing', 'Two players: the winning team needs this many elves left standing. Beating the computer always counts.']
@@ -366,10 +406,10 @@ Object.keys(ENDSHOW_GOOD).forEach(function (g) {
 // The running effect's name, as FPP reports it, in words.
 var ARCADE_EFFECTS = {
     KinectBlit: 'showing the Kinect picture', ArcadeTitle: 'showing a game title', Clear: 'clearing',
-    ArcadeDemo: 'playing a demo',
+    ArcadeDemo: 'playing a demo', ArcadeNotice: 'showing a message (closed)',
     OrbPop: 'playing Orb Pop', ShapeFit: 'playing Shape Fit', AsteroidOrbit: 'playing Asteroid Orbit',
     MazeChase: 'playing Maze Chase', BarrelClimb: 'playing Barrel Climb', StarDefenders: 'playing Star Defenders',
-    LightMemory: 'playing Light Memory', BreakoutVersus: 'playing Breakout Versus', StickBridge: 'playing Stick Bridge',
+    LightMemory: 'playing Light Memory', StickBridge: 'playing Stick Bridge',
     SkyJump: 'playing Sky Jump', ReindeerRun: 'playing Reindeer Run', RoadRace: 'playing Road Race',
     SnowballFight: 'playing Snowball Fight'
 };
@@ -402,6 +442,10 @@ function arcadeSetDirty(d) { $('#arcadeDirty').toggle(d); }
 function arcadeShowSound() {
     var s = arcadeConfig.sound;
     $('#sndEnabled').prop('checked', !!s.enabled);
+    if (!$('#sndDevice option').filter(function () { return this.value === s.device; }).length) {
+        // A card that isn't plugged in just now: keep it, so saving doesn't lose it.
+        $('#sndDevice').append($('<option>').val(s.device).text(s.device + ' (not found)'));
+    }
     $('#sndDevice').val(s.device);
     $('#sndVolume').val(s.volume);
     $('#sndHost').val(s.streamHost);
@@ -552,6 +596,30 @@ function arcadeRender() {
     }
     $('#arcadeModels').html(html);
     Object.keys(arcadeDemoInfo).forEach(arcadeShowDemos);
+}
+
+// Open and closed (see ArcadeHours.h in the plugin).
+function arcadeClock(t) {
+    return new Date(t * 1000).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+}
+function arcadeRefreshHours() {
+    $.getJSON('api/plugin-apis/arcade/hours').done(function (d) {
+        var html = '';
+        Object.keys(d.models || {}).forEach(function (m) {
+            var x = d.models[m], what;
+            if (x.state === 'finishing') what = 'closing: a game being played may finish, until ' + arcadeClock(x.until);
+            else if (x.state === 'thanks') what = 'closed: showing ' + x.message + ' until ' + arcadeClock(x.until);
+            else if (x.state === 'closed') what = 'closed since ' + arcadeClock(x.since);
+            else what = 'open';
+            html += '<div><b>' + arcadeEsc(m) + '</b> ' + arcadeEsc(what) + '</div>';
+        });
+        $('#hoursNow').html(html || 'No games are set up yet.');
+    }).fail(function () { $('#hoursNow').text('Not answering (is fppd running?)'); });
+}
+function arcadeHoursRun(command, args) {
+    $.ajax({ url: 'api/command', type: 'POST', contentType: 'application/json',
+             data: JSON.stringify({ command: command, args: args }) })
+     .always(function () { setTimeout(arcadeRefreshHours, 500); });
 }
 
 // Demos (see ArcadeDemo.h in the plugin), through api/plugin-apis/arcade/demos.
@@ -870,6 +938,7 @@ function arcadeRefresh() {
     arcadeRefreshSpeakers();
     arcadeRefreshPedestals();
     arcadeRefreshDemos();
+    arcadeRefreshHours();
     var names = arcadeModelNames().filter(function (m) {
         return arcadeConfig.games.some(function (g) { return g.model === m; });
     });
@@ -897,7 +966,10 @@ $.get('api/models').done(function (data) {
     arcadeModels = (data || []).map(function (m) { return m.Name; });
 }).always(function () {
     arcadeConfig.games.forEach(arcadeNormalise);
-    $('#arcadeAddGame').html(Object.keys(ARCADE_GAMES).map(function (g) { return '<option>' + arcadeEsc(g) + '</option>'; }).join(''));
+    $('#arcadeAddGame').html(Object.keys(ARCADE_GAMES).filter(function (g) {
+        return ARCADE_HAS_KINECT || ARCADE_KINECT_GAMES.indexOf(g) < 0;
+    }).map(function (g) { return '<option>' + arcadeEsc(g) + '</option>'; }).join(''));
+    $('#arcadeKinectHint').toggle(!ARCADE_HAS_KINECT);
     $('#arcadeAddModel').html(arcadeModels.map(function (m) { return '<option>' + arcadeEsc(m) + '</option>'; }).join(''));
     arcadeRender();
     arcadeShowSound();
@@ -912,6 +984,7 @@ $.get('api/models').done(function (data) {
     $('#demoNeedController').prop('checked', !!arcadeConfig.demos.needController);
     arcadeShowDemoWhen();
     $('#pedPeers').val(arcadeConfig.pedestals.peers);
+    $('#arcadePedestalsBox').prop('open', !!arcadeConfig.pedestals.peers);
     $('#pedTapButton').val(arcadeConfig.pedestals.tapButton);
     arcadeRefresh();
     setInterval(arcadeRefresh, 3000);

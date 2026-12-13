@@ -63,13 +63,10 @@ public:
     // showMode and good: the End Show and Good Game settings. createdByPress:
     // a control press created the game, and only starts it (it isn't a
     // stick); when Start created it, the first control press also plays.
-    StickBridgeEffect(PixelOverlayModel *m, int showMode, int good, bool createdByPress)
+    StickBridgeEffect(PixelOverlayModel *m, int showMode, int good, bool createdByPress, int pixelScale = 1)
         : FPPArcadeGameEffect(m), endShow(showMode), goodGame(good), firstStarts(createdByPress),
           rng(std::random_device{}()) {
-        model->getSize(W, H);
-        W = std::max(16, W);
-        H = std::max(12, H);
-        canvas.resize(W, H);
+        sizeGame(canvas, pixelScale, 16, 12, W, H);
         // Boxes a quarter of the height, so the stick has the rest to grow in.
         boxH = std::clamp(H / 4, 3, 8);
         topY = H - boxH;
@@ -174,7 +171,7 @@ public:
                 if (showDue) {
                     showDue = false;
                     sfxEndShow("stickbridge");
-                    show.start(model, std::move(showConfig), std::move(showStory));
+                    show.start(model, std::move(showConfig), std::move(showStory), canvas.S);
                     resetFrameTimer();
                     return FRAME_MS;
                 }
@@ -707,7 +704,6 @@ private:
             textBox(overLines, 255, 255, 255);
             return;
         }
-        PanelTransform pt(this);
         for (int i = 0; i < laneCount(); ++i) {
             const Lane &l = lanes[i];
             // The score, dim, in the lane's top right corner: in the elf's
@@ -716,10 +712,10 @@ private:
             const RGB c = two ? TUNIC[i] : RGB{0.55f, 0.55f, 0.67f};
             const float k = two ? 0.55f : 1.0f;
             outputString(s, l.x0 + l.w - (int)s.size() * 4 + 1, 0, (int)(c.r * 255 * k), (int)(c.g * 255 * k),
-                         (int)(c.b * 255 * k), 1);
+                         (int)(c.b * 255 * k));
             // Until the first stick: how to play.
             auto centred = [&](const std::string &t, int y, int r, int g, int b) {
-                outputString(t, l.x0 + (l.w - ((int)t.size() * 4 - 1)) / 2, y, r, g, b, 1);
+                outputString(t, l.x0 + (l.w - ((int)t.size() * 4 - 1)) / 2, y, r, g, b);
             };
             if (over) {
                 continue;
@@ -782,7 +778,7 @@ void FPPStickBridge::button(const std::string &button) {
         } else {
             m->setState(PixelOverlayState(PixelOverlayState::PixelState::Enabled));
         }
-        effect = new StickBridgeEffect(m, endShowOption(), goodGameOption(10), !byStart);
+        effect = new StickBridgeEffect(m, endShowOption(), goodGameOption(10), !byStart, arcadeGameScale(m, pixelScaleOption()));
         m->setRunningEffect(effect, 25);
     }
     if (!starting || !byStart) {
